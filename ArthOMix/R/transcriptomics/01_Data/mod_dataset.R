@@ -484,7 +484,7 @@ mod_dataset_server <- function(id, dataset) {
       req(input$meta_file)
       cols <- colnames(meta_raw())
       id_guess <- guess_col(cols, c("sample", "sample_id", "id", "geo_accession", "accession"))
-      group_guess <- guess_col(cols, c("group", "diagnosis", "disease", "condition", "status", "phenotype"))
+      group_guess <- guess_col(cols, c("group", "diagnosis", "phenotype", "disease", "condition", "status"))
       tagList(
         selectInput(ns("map_id"), "Sample ID column", choices = cols, selected = id_guess, selectize = FALSE),
         unconfident_guess_note(id_guess, "sample-ID column"),
@@ -846,8 +846,8 @@ mod_dataset_server <- function(id, dataset) {
       list(
         group = guess_col(
           cols,
-          exact = c("group", "diagnosis", "disease", "condition", "phenotype"),
-          contains = c("group", "diagnosis", "disease", "condition", "phenotype", "characteristics_ch1")
+          exact = c("group", "diagnosis", "phenotype", "disease", "condition"),
+          contains = c("group", "diagnosis", "phenotype", "disease", "condition", "characteristics_ch1")
         ),
         sex = guess_col(cols, c("sex", "gender"), fallback = "(none)")
       )

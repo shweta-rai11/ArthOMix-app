@@ -353,7 +353,7 @@ mod_methyl_dataset_server <- function(id, methyl_dataset) {
                     selected = guess_col(cols, c("sample", "sample_id", "id", "geo_accession", "accession")),
                     selectize = FALSE),
         selectInput(ns("map_group"), "Group / diagnosis column", choices = cols,
-                    selected = guess_col(cols, c("group", "diagnosis", "disease", "condition", "status", "phenotype")),
+                    selected = guess_col(cols, c("group", "diagnosis", "phenotype", "disease", "condition", "status")),
                     selectize = FALSE),
         selectInput(ns("map_sex"), "Sex column (optional)", choices = c("(none)", cols),
                     selected = guess_col(cols, c("sex", "gender"), fallback = "(none)"),
