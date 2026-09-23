@@ -57,7 +57,7 @@ omics_sidebar <- function(module_id, module_label, nav_items, extra_sidebar_cont
         tags$li(
           tags$a(
             id = paste0("sidebar_nav_", module_id, "_", it$id), href = "#",
-            class = "sidebar-nav-item action-button",
+            class = paste("sidebar-nav-item action-button", it$extra_class %||% ""),
             `data-match` = it$match %||% it$label,
             icon(it$icon), it$label
           )
@@ -96,10 +96,13 @@ omics_sidebar_step_row <- function(key, label, icon_name, status, reason, active
 }
 
 ## Header for one workflow step in the sidebar, carrying that step's own rolled-up status.
-omics_sidebar_step_header <- function(n, label, status) {
+## No step number: steps 3 and 4 are setup-only and never appear as their own row (see
+## tx_sidebar_dynamic_nav), so a literal index would visibly skip - the colour/border alone
+## carries the status instead.
+omics_sidebar_step_header <- function(label, status) {
   tags$li(
     class = paste("sidebar-step-header", paste0("sm-state-", status)),
-    tags$span(class = "sidebar-step-num", if (identical(status, "done")) icon("check") else n),
+    tags$span(class = "sidebar-step-num", if (identical(status, "done")) icon("check")),
     tags$span(class = "sidebar-step-name", label)
   )
 }

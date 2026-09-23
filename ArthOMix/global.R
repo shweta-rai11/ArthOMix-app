@@ -1192,13 +1192,13 @@ MODULE_REGISTRY <- list(
   list(
     id = "crossomics", tab = "crossomics",
     title = "Cross-Omics",
-    tagline = "Perform the cross-omics integration.",
+    tagline = "Evidence integration: combine DEG, DMP/DMR, and eQTL/mQTL-MR results you've already computed to see which genes/CpGs agree across layers.",
     icon = "arrows-left-right", status = "available", kind = "Multi-omics"
   ),
   list(
     id = "multiomics", tab = "multiomics",
     title = "Multi-Omics",
-    tagline = "Integrate the two omics data.",
+    tagline = "Matched-sample analysis: jointly model raw expression and methylation data from the same subjects with DIABLO/SNF/MOFA.",
     icon = "layer-group", status = "available", kind = "Multi-omics"
   ),
   list(
@@ -1207,6 +1207,22 @@ MODULE_REGISTRY <- list(
     tagline = "Ask anything about your dataset, your results so far, or the underlying methodology, grounded in a live PubMed search with citations. Automatically scoped to whichever module/sub-module you have open, with other modules available on request.",
     icon = "comments", status = "available", kind = "Assistant"
   )
+)
+
+## "Cross-Omics" and "Multi-Omics" sound like synonyms, so both tabs restate what they do and how
+## they differ from each other on their own page (page subtitle, Dataset tab, Custom Analysis
+## Design tab) using this shared wording, instead of leaving it to the tab name alone.
+CX_TAB_PURPOSE <- paste(
+  "Cross-Omics integration: it combines DEG (Transcriptomics), DMP/DMR (Methylomics) and",
+  "eQTL/mQTL Mendelian-randomisation results you've already computed, to see which genes/CpGs",
+  "converge across layers. It works on result tables, not raw expression/methylation matrices —",
+  "for that, use Multi-Omics instead."
+)
+MO_TAB_PURPOSE <- paste(
+  "Matched multi-omics analysis: it jointly models raw, matched expression and methylation data",
+  "from the same subjects (DIABLO, SNF, MOFA) to find latent structure and combined biomarkers.",
+  "It needs per-subject data matrices, not summary-statistic tables — for comparing DEG/DMP",
+  "results you've already computed, use Cross-Omics instead."
 )
 
 ## ArthOChat is hidden from users unless ARTHOMIX_CHAT_ENABLED=true is set in the environment.

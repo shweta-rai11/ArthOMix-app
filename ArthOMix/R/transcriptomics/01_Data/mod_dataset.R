@@ -96,6 +96,7 @@ mod_dataset_ui <- function(id) {
           uiOutput(ns("geo_fetch_status")),
           uiOutput(ns("geo_platform_ui")),
           uiOutput(ns("geo_column_mapping")),
+          uiOutput(ns("geo_import_audit_ui")),
           actionButton(ns("geo_load_btn"), "Load this dataset", icon = icon("upload"), class = "btn-primary btn-sm")
         )
       ),
@@ -180,6 +181,132 @@ tx_reserve_validation_ids <- function(meta, frac, seed = 1234, stratify_sex = TR
 }
 
 DATASET_RESERVED_SUFFIX_RE <- " \\[[0-9]+ validation samples reserved\\]$"
+
+## GEO's plain-text accession endpoint - used both to fail fast on a bad accession (GEOquery's own
+## failure for a 404 is the opaque "cannot open the connection") and to list a series' supplementary
+## files without a second GEOquery round-trip.
+geo_acc_text <- function(acc, timeout_s = 10) {
+  resp <- tryCatch(
+    httr::GET(sprintf("https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=%s&targ=self&form=text&view=brief", acc),
+               httr::timeout(timeout_s)),
+    error = function(e) e)
+  if (inherits(resp, "error") || httr::http_error(resp)) return(NULL)
+  tryCatch(httr::content(resp, "text", encoding = "UTF-8"), error = function(e) NULL)
+}
+
+## NA = could not check (network issue) - callers must not treat NA as "does not exist", or a
+## transient failure on this side-check would block a fetch GEOquery itself could still complete.
+geo_series_exists <- function(acc) {
+  txt <- geo_acc_text(acc)
+  if (is.null(txt)) return(NA)
+  ## A hit is its own line ("^SERIES = GSExxxxx"); a miss returns NCBI's HTML error page instead,
+  ## so match line-by-line rather than anchoring ^/$ to the whole (multi-line) response body.
+  lines <- strsplit(txt, "\r?\n")[[1]]
+  any(grepl(paste0("^\\^SERIES = ", acc, "\\s*$"), lines))
+}
+
+## RNA-seq series usually publish an empty series matrix and put the real counts in a
+## supplementary file instead (GSE117769 is the case that prompted this). Only ever acts on a
+## single, unambiguous, non-archive counts/matrix file - a "_RAW.tar" of per-sample files needs
+## stitching logic this cannot verify is correct, and picking the wrong file among several
+## candidates would silently mislabel every downstream result. Column-to-sample matching is
+## likewise all-or-nothing: a partial match is refused rather than risking a misaligned sample.
+geo_fetch_supplementary_matrix <- function(acc, eset) {
+  txt <- geo_acc_text(acc, timeout_s = 15)
+  if (is.null(txt)) {
+    return(simpleError("This GEO series has no expression matrix in its series matrix file, and GEO could not be reached to look for a supplementary counts file. Download the counts file from GEO yourself and use \"Upload your own data\" instead."))
+  }
+  urls <- trimws(regmatches(txt, gregexpr("(?<=Series_supplementary_file = ).*", txt, perl = TRUE))[[1]])
+  ## NCBI serves the same GEO FTP tree over HTTPS at the same host/path; outbound FTP (port 21) is
+  ## blocked on some networks (including this one) while HTTPS is not, so always fetch that way.
+  urls <- sub("^ftp://", "https://", urls)
+  no_supp_msg <- "This GEO series has no expression matrix in its series matrix file, and no single combined supplementary counts file was found (only per-sample files, if any). Download the counts from GEO yourself and use \"Upload your own data\" instead."
+  is_archive <- grepl("\\.(tar|tar\\.gz|tgz|zip)$", urls, ignore.case = TRUE)
+  candidates <- urls[!is_archive & grepl("\\.(txt|csv|tsv)(\\.gz)?$", urls, ignore.case = TRUE)]
+  if (length(candidates) == 0) return(simpleError(no_supp_msg))
+  scored <- candidates[grepl("count|matrix", basename(candidates), ignore.case = TRUE)]
+  chosen <- if (length(scored) == 1) scored else if (length(candidates) == 1) candidates[1] else NA
+  if (is.na(chosen)) {
+    return(simpleError(sprintf(
+      "This GEO series has no expression matrix in its series matrix file, and %d possible supplementary files were found with no single obvious counts matrix among them. Download the right one from GEO yourself and use \"Upload your own data\" instead.",
+      length(candidates))))
+  }
+
+  ## This runs synchronously inside a Shiny session - cap the download rather than risk hanging it.
+  head_resp <- tryCatch(httr::HEAD(chosen, httr::timeout(15)), error = function(e) NULL)
+  size <- if (!is.null(head_resp)) suppressWarnings(as.numeric(httr::headers(head_resp)[["content-length"]])) else NA
+  if (!is.na(size) && size > 250 * 1024^2) {
+    return(simpleError(sprintf(
+      "Found a supplementary counts file (%s) but it is %.0f MB - too large to fetch automatically. Download it from GEO and use \"Upload your own data\" instead.",
+      basename(chosen), size / 1024^2)))
+  }
+
+  tf <- tempfile(fileext = if (grepl("\\.gz$", chosen, ignore.case = TRUE)) ".gz" else ".txt")
+  on.exit(unlink(tf), add = TRUE)
+  dl_ok <- tryCatch({
+    httr::GET(chosen, httr::write_disk(tf, overwrite = TRUE), httr::timeout(60)); TRUE
+  }, error = function(e) FALSE)
+  if (!isTRUE(dl_ok)) {
+    return(simpleError(sprintf(
+      "Found a supplementary counts file (%s) but could not download it. Download it yourself and use \"Upload your own data\" instead.",
+      basename(chosen))))
+  }
+
+  sep <- if (grepl("\\.csv(\\.gz)?$", chosen, ignore.case = TRUE)) "," else "\t"
+  con <- if (grepl("\\.gz$", chosen, ignore.case = TRUE)) gzfile(tf) else file(tf)
+  raw <- tryCatch(utils::read.delim(con, sep = sep, check.names = FALSE, stringsAsFactors = FALSE),
+                   error = function(e) e)
+  if (inherits(raw, "error") || ncol(raw) < 2 || nrow(raw) == 0) {
+    return(simpleError(sprintf(
+      "Found a supplementary counts file (%s) but could not parse it as a table. Download it yourself and use \"Upload your own data\" instead.",
+      basename(chosen))))
+  }
+
+  mat <- as.matrix(raw[, -1, drop = FALSE])
+  mode(mat) <- "numeric"
+  rownames(mat) <- trimws(as.character(raw[[1]]))
+
+  ## Match this file's columns to the series' samples: try GSM accession, full title, then the
+  ## "<key>: description" prefix GEO commonly uses for RNA-seq submissions. First strategy that
+  ## matches every column to a distinct sample wins; otherwise refuse rather than guess.
+  pd <- Biobase::pData(eset)
+  gsm <- rownames(pd)
+  title <- as.character(pd$title)
+  title_prefix <- trimws(sub(":.*$", "", title))
+  cn <- colnames(mat)
+  strategies <- list(match(cn, gsm), match(cn, title), match(cn, title_prefix))
+  idx <- NULL
+  for (s in strategies) {
+    if (length(s) == length(gsm) && !anyNA(s) && !anyDuplicated(s)) { idx <- s; break }
+  }
+  if (is.null(idx)) {
+    return(simpleError(sprintf(
+      "Found a supplementary counts file (%s) but could not reliably match its %d columns to this series' %d samples. Download it yourself and use \"Upload your own data\" instead.",
+      basename(chosen), ncol(mat), nrow(pd))))
+  }
+  mat <- mat[, idx, drop = FALSE]
+  colnames(mat) <- gsm
+
+  ## Ensembl gene IDs are common in supplementary counts files; collapse to symbols the same way
+  ## the app's own probe-collapse step does, so downstream modules (which expect gene symbols)
+  ## see what they expect. Left as-is (with a note) if the IDs are something else.
+  used_ensembl <- FALSE
+  if (mean(grepl("^ENSG[0-9]+", rownames(mat))) > 0.5) {
+    ens <- sub("\\..*$", "", rownames(mat))
+    sym <- tryCatch(
+      suppressMessages(AnnotationDbi::mapIds(org.Hs.eg.db::org.Hs.eg.db, keys = ens, column = "SYMBOL",
+                                             keytype = "ENSEMBL", multiVals = "first")),
+      error = function(e) NULL)
+    if (!is.null(sym)) {
+      keep <- !is.na(sym) & nzchar(sym)
+      mat <- mat[keep, , drop = FALSE]; sym <- unname(sym[keep])
+      o <- order(sym, -rowMeans(mat, na.rm = TRUE)); mat <- mat[o, , drop = FALSE]; sym <- sym[o]
+      mat <- mat[!duplicated(sym), , drop = FALSE]; rownames(mat) <- sym[!duplicated(sym)]
+      used_ensembl <- TRUE
+    }
+  }
+  list(expr = mat, source_file = basename(chosen), used_ensembl = used_ensembl)
+}
 
 mod_dataset_server <- function(id, dataset) {
   moduleServer(id, function(input, output, session) {
@@ -611,6 +738,14 @@ mod_dataset_server <- function(id, dataset) {
       if (!grepl("^GSE[0-9]+$", acc)) {
         return(simpleError("Enter a valid GEO Series accession, e.g. GSE12345."))
       }
+      ## Fails fast on a nonexistent/mistyped accession with a clear message. NA (network issue on
+      ## this side-check) falls through to the getGEO attempt below rather than blocking it.
+      exists <- geo_series_exists(acc)
+      if (isFALSE(exists)) {
+        return(simpleError(sprintf(
+          "%s was not found on GEO. Check the accession number - it should be an existing Series (GSExxxxx), not a Sample (GSM) or Platform (GPL) ID, and not a typo.",
+          acc)))
+      }
       tryCatch({
         gpl_skipped <- FALSE
         gset <- tryCatch(
@@ -655,7 +790,13 @@ mod_dataset_server <- function(id, dataset) {
         eset <- geo_eset()
         ex <- Biobase::exprs(eset)
         if (nrow(ex) == 0 || ncol(ex) == 0) {
-          stop("This GEO series has no expression matrix in its series matrix file. This is common for RNA-seq series that only deposit raw counts as supplementary files. Download that file from GEO and use \"Upload your own data\" instead.")
+          ## RNA-seq series typically deposit an empty series matrix and put the real counts in a
+          ## supplementary file - look for one before giving up (see geo_fetch_supplementary_matrix()).
+          supp <- geo_fetch_supplementary_matrix(res$acc, eset)
+          if (inherits(supp, "error")) stop(conditionMessage(supp))
+          return(list(expr = supp$expr, meta = as.data.frame(Biobase::pData(eset)),
+                      collapsed = TRUE, platform = Biobase::annotation(eset),
+                      from_supp = supp$source_file, used_ensembl = supp$used_ensembl))
         }
         collapsed <- tryCatch(collapse_probes_to_genes(eset), error = arthomix_null_on_error)
         used_collapse <- !is.null(collapsed) && nrow(collapsed) > 0 && isTRUE(attr(collapsed, "collapsed"))
@@ -681,6 +822,11 @@ mod_dataset_server <- function(id, dataset) {
             sprintf("Fetched %s (%s): %s samples x %s %s. Map the columns below, then click \"Load this dataset\".",
                     res$acc, em$platform, ncol(em$expr), format(nrow(em$expr), big.mark = ","),
                     if (em$collapsed) "genes" else "probes/features")),
+        if (!is.null(em$from_supp)) {
+          div(class = "empty-note", icon("circle-info"), sprintf(
+            "This series' own matrix file was empty (typical for RNA-seq) - counts were read instead from its supplementary file %s%s.",
+            em$from_supp, if (isTRUE(em$used_ensembl)) " and Ensembl IDs were collapsed to gene symbols" else ""))
+        },
         if (!em$collapsed) {
           div(class = "empty-note", icon("triangle-exclamation"),
               if (isTRUE(res$gpl_skipped))
@@ -691,15 +837,27 @@ mod_dataset_server <- function(id, dataset) {
       )
     })
 
+    ## Computed once per fetch so the column-mapping UI and the import-audit card below agree on
+    ## which fields were auto-detected, rather than each re-running guess_col() independently.
+    geo_field_guesses <- reactive({
+      em <- geo_expr_meta()
+      req(em); req(!inherits(em, "error"))
+      cols <- colnames(em$meta)
+      list(
+        group = guess_col(
+          cols,
+          exact = c("group", "diagnosis", "disease", "condition", "phenotype"),
+          contains = c("group", "diagnosis", "disease", "condition", "phenotype", "characteristics_ch1")
+        ),
+        sex = guess_col(cols, c("sex", "gender"), fallback = "(none)")
+      )
+    })
+
     output$geo_column_mapping <- renderUI({
       em <- geo_expr_meta()
       req(em); req(!inherits(em, "error"))
       cols <- colnames(em$meta)
-      geo_group_guess <- guess_col(
-        cols,
-        exact = c("group", "diagnosis", "disease", "condition", "phenotype"),
-        contains = c("group", "diagnosis", "disease", "condition", "phenotype", "characteristics_ch1")
-      )
+      geo_group_guess <- geo_field_guesses()$group
       tagList(
         radioButtons(ns("geo_declared_data_type"), "Data type", inline = TRUE,
                      choiceNames = list(
@@ -715,12 +873,46 @@ mod_dataset_server <- function(id, dataset) {
                     selected = geo_group_guess, selectize = FALSE),
         unconfident_guess_note(geo_group_guess, "group/diagnosis column"),
         selectInput(ns("geo_map_sex"), "Sex column (optional)", choices = c("(none)", cols),
-                    selected = guess_col(cols, c("sex", "gender"), fallback = "(none)"),
+                    selected = geo_field_guesses()$sex,
                     selectize = FALSE),
         selectInput(ns("geo_map_batch"), "Batch column (optional)", choices = c("(none)", cols),
                     selected = guess_col(cols, c("batch", "cohort", "platform", "dataset"), fallback = "(none)"),
                     selectize = FALSE)
       )
+    })
+
+    ## Import audit: organism/technology/field-detection/duplicate checks, shown before "Load
+    ## this dataset" so the series is inspected before it becomes the active dataset - not only
+    ## discoverable afterward, or not at all (reviewer request, 2026-09-22, re: GSE117769).
+    geo_import_audit <- reactive({
+      em <- geo_expr_meta()
+      req(em); req(!inherits(em, "error"))
+      req(input$geo_map_group)
+      guesses <- geo_field_guesses()
+      is_raw <- looks_like_raw_counts(em$expr)
+      is_norm_totals <- looks_like_normalized_totals(em$expr)
+      technology <- sprintf(
+        "%s - platform %s",
+        if (is_raw) "RNA-seq (raw counts)"
+        else if (is_norm_totals) "RNA-seq (normalized: TPM/FPKM/CPM)"
+        else "Microarray or processed RNA-seq (normalized/log-transformed)",
+        em$platform
+      )
+      expr_type <- if (is_raw) "Counts" else "Processed (normalized/log-transformed)"
+      build_import_audit(
+        acc = geo_fetch_result()$acc,
+        technology_label = technology,
+        expr_type_label = expr_type,
+        expr = em$expr, meta = em$meta,
+        group_col = input$geo_map_group,
+        group_detected = isTRUE(attr(guesses$group, "matched")),
+        sex_col = if (!identical(input$geo_map_sex, "(none)")) input$geo_map_sex else NULL,
+        sex_detected = isTRUE(attr(guesses$sex, "matched"))
+      )
+    })
+
+    output$geo_import_audit_ui <- renderUI({
+      import_audit_box(geo_import_audit())
     })
 
     observe({

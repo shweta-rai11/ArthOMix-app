@@ -6,6 +6,7 @@ suppressWarnings(suppressMessages(
   source_from_app_root("global.R")
 ))
 source_from_app_root(file.path("R", "dataset_cohort_summary.R"))
+source_from_app_root(file.path("R", "dataset_import_audit.R"))
 source_from_app_root(file.path("R", "methylomics", "functions", "parse_upload.R"))
 source_from_app_root(file.path("R", "methylomics", "functions", "qc.R"))
 source_from_app_root(file.path("R", "methylomics", "functions", "annotation.R"))
@@ -125,5 +126,44 @@ test_that("fetching a GEO series (mocked, recognized 450K platform) loads with t
     em <- geo_expr_meta()
     expect_false(inherits(em, "error"))
     expect_equal(em$array_type, "450K")
+  })
+})
+
+test_that("the import audit for a GEO methylation fetch reports array type, beta-value type, group breakdown, and a missing sex field", {
+  set.seed(232)
+  n_probes <- 20; n_samples <- 6
+  mat <- matrix(runif(n_probes * n_samples, 0, 1), n_probes, n_samples,
+                 dimnames = list(paste0("cg", 10000000 + 1:n_probes), paste0("GSM", 1:n_samples)))
+  pdat <- data.frame(geo_accession = colnames(mat), `disease state:ch1` = rep(c("RA", "HC"), 3),
+                       check.names = FALSE, row.names = colnames(mat))
+  eset <- Biobase::ExpressionSet(assayData = mat, phenoData = Biobase::AnnotatedDataFrame(pdat))
+  Biobase::annotation(eset) <- "GPL13534"
+
+  testthat::local_mocked_bindings(getGEO = function(...) list(GPL13534 = eset), .package = "GEOquery")
+
+  methyl_dataset <- shiny::reactiveValues()
+  shiny::testServer(mod_methyl_dataset_server, args = list(id = "mds", methyl_dataset = methyl_dataset), {
+    session$setInputs(geo_accession = "GSE99999")
+    session$setInputs(geo_fetch_btn = 1)
+    ## No sex column exists in this fixture, so the mapping UI's own guess_col() fallback
+    ## would land on "(none)" - set explicitly since testServer skips client-side defaulting.
+    session$setInputs(geo_map_group = "disease state:ch1", geo_map_sex = "(none)", geo_map_batch = "(none)")
+
+    audit <- geo_import_audit()
+    row_val <- function(label) Find(function(r) identical(r[1], label), audit$rows)[2]
+    expect_equal(row_val("GEO accession"), "GSE99999")
+    expect_equal(row_val("Technology"), "Methylation array (450K) - platform GPL13534")
+    expect_equal(row_val("Expression type"), "Beta values (0-1)")
+    expect_equal(row_val("Samples retrieved"), "6")
+    expect_equal(row_val("Disease/group field detected"), "Yes")
+    expect_equal(row_val("Sex field detected"), "No")
+    expect_equal(row_val("Female"), "0")
+    expect_equal(row_val("Male"), "0")
+    expect_equal(row_val("Missing sex"), "6")
+    expect_equal(row_val("Duplicates"), "Not detected")
+    expect_equal(as.list(audit$group_counts), list(HC = 3L, RA = 3L))
+    ## Not blocked (6 >= 4 samples, group detected), but flagged as a warning since sex is missing.
+    expect_equal(audit$status, "warning")
+    expect_true(any(grepl("No sex field detected", audit$reasons)))
   })
 })

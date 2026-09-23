@@ -1,4 +1,4 @@
-## Module 4 (Cross-omics) - Biomarker Convergence + MR Evidence's own
+## Module 4 (Cross-omics) - Biomarker Convergence + MR Convergence's own
 ## pure functions (crossomics_biomarkerconv_helpers.R,
 ## crossomics_mrstage_helpers.R): the precomputed eQTL/mQTL join loader
 

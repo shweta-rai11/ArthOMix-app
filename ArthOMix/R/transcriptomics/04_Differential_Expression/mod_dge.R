@@ -103,13 +103,14 @@ mod_dge_ui <- function(id) {
             uiOutput(ns("method_and_columns_ui")),
             uiOutput(ns("ref_comp_ui")),
             uiOutput(ns("covariate_controls_ui")),
+            uiOutput(ns("multi_covariate_ui")),
             numericInput(ns("padj_cut"), "Adjusted p-value cutoff", value = 0.05, min = 0, max = 1, step = 0.01),
             numericInput(ns("lfc_cut"), "Absolute log2 fold-change cutoff", value = 0.5, min = 0, step = 0.1),
             radioButtons(
               ns("effect_mode"), "How the fold-change cutoff is applied",
               choiceNames = list(
-                "Filter after testing (genes tested against log2FC = 0, then the |log2FC| gate applied post hoc)",
-                "limma::treat - fold-change inside the null hypothesis (H0: |log2FC| ≤ cutoff; conservative, McCarthy & Smyth 2009; limma only)"
+                tags$span("Filter after testing", title = "Genes are tested against log2FC = 0, then the |log2FC| gate is applied post hoc."),
+                tags$span("limma::treat (conservative)", title = "Fold-change is built into the null hypothesis: H0: |log2FC| <= cutoff (McCarthy & Smyth 2009). limma only.")
               ),
               choiceValues = list("posthoc", "treat"), selected = "posthoc"
             ),
@@ -351,8 +352,33 @@ mod_dge_server <- function(id, dataset, results) {
       selectInput(ns("covariate_level"), "Restrict to", choices = lvls, selected = lvls[1], selectize = FALSE)
     })
 
+    output$multi_covariate_ui <- renderUI({
+      req(input$method, input$contrast_col)
+      if (identical(input$method, "deseq2")) {
+        return(div(class = "empty-note", style = "font-size: 12.5px;", icon("circle-info"),
+          "Modeling multiple covariates together, or a disease x covariate interaction (e.g. disease + sex + age + batch, or disease x sex + age + batch), needs limma - DESeq2 here supports only the single covariate above."))
+      }
+      cols <- setdiff(candidate_columns(), input$contrast_col)
+      tagList(
+        selectizeInput(ns("extra_covariates"), "Additional covariates to adjust for (optional, e.g. sex, age, batch)",
+                       choices = cols, selected = NULL, multiple = TRUE,
+                       options = list(placeholder = "None - add any metadata column")),
+        uiOutput(ns("interaction_with_ui")),
+        p(class = "submodule-desc", style = "font-size: 12px;",
+          "Covariates enter the model additively (disease + covariates). Pick one below to test its interaction with the contrast instead (disease x that covariate + the rest additively).")
+      )
+    })
+
+    output$interaction_with_ui <- renderUI({
+      extra <- input$extra_covariates %||% character(0)
+      if (identical(input$method, "deseq2") || length(extra) == 0) return(NULL)
+      selectInput(ns("interaction_with"), "Test interaction between contrast and (optional)",
+                  choices = c("(none)", extra), selected = "(none)", selectize = FALSE)
+    })
+
     compute_dge_fit <- function(contrast_col, ref_group, comp_group, covariate_col, covariate_mode, covariate_level, method,
-                                effect_mode = "posthoc", lfc_cut = 0.5) {
+                                effect_mode = "posthoc", lfc_cut = 0.5,
+                                extra_covariate_cols = character(0), interaction_col = NULL) {
       use_treat <- identical(effect_mode, "treat") && identical(method, "limma") && is.numeric(lfc_cut) && isTRUE(lfc_cut > 0)
       cs <- cur_source()
       meta <- cs$meta
@@ -375,6 +401,7 @@ mod_dge_server <- function(id, dataset, results) {
       meta <- meta[!is.na(meta[[contrast_col]]) & as.character(meta[[contrast_col]]) %in% c(ref_group, comp_group), , drop = FALSE]
 
       use_covariate <- !is.null(covariate_col) && !identical(covariate_col, "(none)")
+      adjust_for_covariate <- use_covariate && identical(covariate_mode, "adjust")
       covariate_label <- ""
       if (use_covariate) {
         meta <- meta[!is.na(meta[[covariate_col]]), , drop = FALSE]
@@ -385,6 +412,18 @@ mod_dge_server <- function(id, dataset, results) {
         }
       }
 
+      extra_covariate_cols <- setdiff(unique(extra_covariate_cols %||% character(0)), c(contrast_col, "(none)"))
+      interaction_col <- if (is.null(interaction_col) || identical(interaction_col, "(none)") || !nzchar(interaction_col)) NULL else interaction_col
+      combined_covariates <- unique(c(if (adjust_for_covariate) covariate_col else NULL, extra_covariate_cols))
+      use_interaction <- !is.null(interaction_col) && interaction_col %in% combined_covariates
+
+      used_method <- method
+      validate(need(!(identical(used_method, "deseq2") && (use_interaction || length(combined_covariates) > 1)),
+        "Multiple covariates and interaction terms need limma. DESeq2 here only supports the single \"Second column\" covariate above - switch Method to limma to model e.g. disease + sex + age + batch, or disease x sex + age + batch, or remove the additional covariates/interaction selection."))
+      if (length(extra_covariate_cols)) {
+        for (cc in extra_covariate_cols) meta <- meta[!is.na(meta[[cc]]), , drop = FALSE]
+      }
+
       common <- intersect(colnames(cs$expr), meta$sample)
       validate(need(length(common) >= 6, "Fewer than 6 samples match this contrast (and filter, if set); pick a different combination."))
       meta <- meta[match(common, meta$sample), , drop = FALSE]
@@ -393,7 +432,6 @@ mod_dge_server <- function(id, dataset, results) {
       grp <- factor(as.character(meta[[contrast_col]]), levels = c(ref_group, comp_group))
       validate(need(all(table(grp) >= 3), "Each level needs at least 3 samples in this contrast to fit a model."))
 
-      adjust_for_covariate <- use_covariate && identical(covariate_mode, "adjust")
       covar <- NULL
       if (adjust_for_covariate) {
         covar <- factor(as.character(meta[[covariate_col]]))
@@ -401,7 +439,6 @@ mod_dge_server <- function(id, dataset, results) {
         covariate_label <- sprintf(" adjusted for %s", covariate_col)
       }
 
-      used_method <- method
       declared_type <- cs$declared_type
       if (!is.null(declared_type) && !is.na(declared_type) && nzchar(declared_type)) {
         is_counts <- identical(declared_type, "raw")
@@ -441,25 +478,56 @@ mod_dge_server <- function(id, dataset, results) {
         out <- out[!is.na(out$P.Value), , drop = FALSE]
         out[order(out$P.Value), c("gene", setdiff(colnames(out), "gene"))]
       } else {
-        design <- tryCatch(
-          if (adjust_for_covariate) model.matrix(~0 + grp + covar) else model.matrix(~0 + grp),
-          error = function(e) validate(need(FALSE, paste("Could not build a design matrix for this contrast/covariate combination:", conditionMessage(e))))
-        )
-        safe_levels <- make.names(levels(grp), unique = TRUE)
-        colnames(design)[seq_len(nlevels(grp))] <- safe_levels
         expr_fit <- if (limma_needs_log2) {
           m <- as.matrix(expr); m[m < 0] <- 0
           log2(m + 1)
         } else {
           expr
         }
-        aw <- limma::arrayWeights(expr_fit, design)
-        fit <- limma::lmFit(expr_fit, design, weights = aw)
-        cm <- limma::makeContrasts(contrasts = paste0(safe_levels[2], "-", safe_levels[1]), levels = design)
-        fit2 <- tryCatch(
-          if (use_treat) limma::treat(limma::contrasts.fit(fit, cm), lfc = lfc_cut) else limma::eBayes(limma::contrasts.fit(fit, cm)),
-          error = function(e) validate(need(FALSE, paste("limma could not fit this contrast:", conditionMessage(e)))))
-        out <- if (use_treat) limma::topTreat(fit2, coef = 1, number = Inf, sort.by = "P") else limma::topTable(fit2, number = Inf, sort.by = "P")
+        covariate_df <- if (length(combined_covariates)) {
+          df <- meta[, combined_covariates, drop = FALSE]
+          for (cl in combined_covariates) if (!is.numeric(df[[cl]])) df[[cl]] <- droplevels(factor(as.character(df[[cl]])))
+          df
+        } else {
+          NULL
+        }
+
+        if (use_interaction) {
+          other_covs <- setdiff(combined_covariates, interaction_col)
+          interact_var <- if (is.numeric(meta[[interaction_col]])) meta[[interaction_col]] else droplevels(factor(as.character(meta[[interaction_col]])))
+          built <- interaction_build_design(grp, interact_var, if (length(other_covs)) covariate_df[, other_covs, drop = FALSE] else NULL)
+          design <- built$design
+          coef_target <- built$coef_names$interaction
+          aw <- limma::arrayWeights(expr_fit, design)
+          fit <- limma::lmFit(expr_fit, design, weights = aw)
+          fit2 <- tryCatch(
+            if (use_treat) limma::treat(fit, lfc = lfc_cut) else limma::eBayes(fit),
+            error = function(e) validate(need(FALSE, paste("limma could not fit this contrast:", conditionMessage(e)))))
+          out <- if (use_treat) limma::topTreat(fit2, coef = coef_target, number = Inf, sort.by = "P") else limma::topTable(fit2, coef = coef_target, number = Inf, sort.by = "P")
+        } else {
+          design <- tryCatch({
+            df <- data.frame(grp = grp)
+            cov_terms <- character(0)
+            if (!is.null(covariate_df)) {
+              for (i in seq_len(ncol(covariate_df))) {
+                nm <- paste0(".cov", i)
+                df[[nm]] <- covariate_df[[i]]
+                cov_terms <- c(cov_terms, nm)
+              }
+            }
+            form <- stats::as.formula(paste("~0 + grp", if (length(cov_terms)) paste("+", paste(cov_terms, collapse = " + ")) else ""))
+            model.matrix(form, data = df)
+          }, error = function(e) validate(need(FALSE, paste("Could not build a design matrix for this contrast/covariate combination:", conditionMessage(e)))))
+          safe_levels <- make.names(levels(grp), unique = TRUE)
+          colnames(design)[seq_len(nlevels(grp))] <- safe_levels
+          aw <- limma::arrayWeights(expr_fit, design)
+          fit <- limma::lmFit(expr_fit, design, weights = aw)
+          cm <- limma::makeContrasts(contrasts = paste0(safe_levels[2], "-", safe_levels[1]), levels = design)
+          fit2 <- tryCatch(
+            if (use_treat) limma::treat(limma::contrasts.fit(fit, cm), lfc = lfc_cut) else limma::eBayes(limma::contrasts.fit(fit, cm)),
+            error = function(e) validate(need(FALSE, paste("limma could not fit this contrast:", conditionMessage(e)))))
+          out <- if (use_treat) limma::topTreat(fit2, coef = 1, number = Inf, sort.by = "P") else limma::topTable(fit2, number = Inf, sort.by = "P")
+        }
         out$gene <- rownames(out)
         rownames(out) <- NULL
         out[, c("gene", setdiff(colnames(out), "gene"))]
@@ -467,8 +535,13 @@ mod_dge_server <- function(id, dataset, results) {
 
       design_formula <- if (identical(used_method, "deseq2")) {
         if (adjust_for_covariate) sprintf("~ %s + %s", covariate_col, contrast_col) else sprintf("~ %s", contrast_col)
+      } else if (use_interaction) {
+        other_covs <- setdiff(combined_covariates, interaction_col)
+        sprintf("~0 + %s * %s%s", contrast_col, interaction_col, if (length(other_covs)) paste0(" + ", paste(other_covs, collapse = " + ")) else "")
+      } else if (length(combined_covariates)) {
+        sprintf("~0 + %s + %s", contrast_col, paste(combined_covariates, collapse = " + "))
       } else {
-        if (adjust_for_covariate) sprintf("~0 + %s + %s", contrast_col, covariate_col) else sprintf("~0 + %s", contrast_col)
+        sprintf("~0 + %s", contrast_col)
       }
       test_label <- switch(used_method,
         limma = if (use_treat) sprintf("limma treat, H0: |log2FC| <= %s inside the test (array-quality-weighted)", format(lfc_cut)) else "moderated t-test (limma eBayes, array-quality-weighted)",
@@ -480,6 +553,14 @@ mod_dge_server <- function(id, dataset, results) {
       }
       if (identical(effect_mode, "treat") && !use_treat && identical(used_method, "deseq2")) {
         test_label <- paste0(test_label, " - \"limma::treat\" was requested but ignored (limma-only); the |log2FC| cutoff was applied post hoc instead")
+      }
+      if (use_interaction) {
+        test_label <- paste0(test_label, sprintf(" - testing the %s x %s interaction coefficient", contrast_col, interaction_col))
+        other_covs <- setdiff(combined_covariates, interaction_col)
+        covariate_label <- sprintf(" (%s x %s interaction%s)", contrast_col, interaction_col,
+                                    if (length(other_covs)) sprintf(", adjusted for %s", paste(other_covs, collapse = ", ")) else "")
+      } else if (length(extra_covariate_cols)) {
+        covariate_label <- sprintf(" adjusted for %s", paste(combined_covariates, collapse = ", "))
       }
 
       list(
@@ -498,7 +579,9 @@ mod_dge_server <- function(id, dataset, results) {
         input$contrast_col, input$ref_group, input$comp_group,
         input$covariate_col %||% "(none)", input$covariate_mode %||% "filter", input$covariate_level,
         input$method,
-        effect_mode = input$effect_mode %||% "posthoc", lfc_cut = input$lfc_cut %||% 0.5
+        effect_mode = input$effect_mode %||% "posthoc", lfc_cut = input$lfc_cut %||% 0.5,
+        extra_covariate_cols = input$extra_covariates %||% character(0),
+        interaction_col = input$interaction_with %||% NULL
       )
     })
 
@@ -581,9 +664,11 @@ mod_dge_server <- function(id, dataset, results) {
 
     run_dge_now <- function(contrast_col, ref_group, comp_group, method,
                              covariate_col = "(none)", covariate_mode = "filter", covariate_level = NULL,
-                             padj_cut = 0.05, lfc_cut = 0.5, effect_mode = "posthoc") {
+                             padj_cut = 0.05, lfc_cut = 0.5, effect_mode = "posthoc",
+                             extra_covariate_cols = character(0), interaction_col = NULL) {
       fit <- compute_dge_fit(contrast_col, ref_group, comp_group, covariate_col, covariate_mode, covariate_level, method,
-                             effect_mode = effect_mode, lfc_cut = lfc_cut)
+                             effect_mode = effect_mode, lfc_cut = lfc_cut,
+                             extra_covariate_cols = extra_covariate_cols, interaction_col = interaction_col)
       df <- compute_dge_significance(fit, padj_cut, lfc_cut)
       save_dge_result(fit, df, padj_cut = padj_cut, lfc_cut = lfc_cut)
     }

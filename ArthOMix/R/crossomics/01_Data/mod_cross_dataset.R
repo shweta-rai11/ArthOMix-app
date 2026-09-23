@@ -10,7 +10,7 @@ mod_cross_dataset_ui <- function(id) {
   ns <- NS(id)
   tagList(
     div(class = "empty-note", icon("circle-info"),
-        "Loads data for Expression and Methylation. Pull in results you've already run this session, or upload files below."),
+        "You're here to combine result tables, not raw data: pull in the DEG table from Transcriptomics and/or the DMP/DMR table from Methylomics that you've already run this session, or upload files in the same format below. Looking to jointly model matched expression + methylation matrices from the same subjects instead? That's the Multi-Omics tab."),
     fluidRow(
       column(
         4,

@@ -6,6 +6,7 @@ suppressWarnings(suppressMessages(
   source_from_app_root("global.R")
 ))
 source_from_app_root(file.path("R", "dataset_cohort_summary.R"))
+source_from_app_root(file.path("R", "dataset_import_audit.R"))
 source_from_app_root(file.path("R", "transcriptomics", "functions", "expression_type.R"))
 source_from_app_root(file.path("R", "transcriptomics", "01_Data", "mod_dataset.R"))
 
@@ -167,12 +168,74 @@ test_that("an invalid GEO accession format is rejected before any network call i
 test_that("a series with an empty expression matrix (RNA-seq raw-counts-only deposit) is rejected with a guiding error, not loaded as empty", {
   empty_eset <- geo_fixture_eset[0, ]
   testthat::local_mocked_bindings(getGEO = function(...) list(GPL_FIXTURE = empty_eset), .package = "GEOquery")
+  ## geo_fetch_supplementary_matrix() itself hits the real GEO network to look for a
+  ## supplementary counts file - stub it so this test is about the empty-matrix branch, not
+  ## whatever "GSE99999" (a real, unrelated accession) happens to publish today.
+  real_supp <- geo_fetch_supplementary_matrix
+  geo_fetch_supplementary_matrix <<- function(...) {
+    simpleError("This GEO series has no expression matrix in its series matrix file, and no single combined supplementary counts file was found.")
+  }
+  on.exit(geo_fetch_supplementary_matrix <<- real_supp, add = TRUE)
 
   dataset <- shiny::reactiveValues()
   shiny::testServer(mod_dataset_server, args = list(id = "ds", dataset = dataset), {
     session$setInputs(geo_accession = "GSE99999")
     session$setInputs(geo_fetch_btn = 1)
     expect_true(grepl("no expression matrix", fx_html_text(output$geo_fetch_status)))
+  })
+})
+
+test_that("the import audit renders before Load, reporting samples/fields/group-breakdown from the fixture", {
+  testthat::local_mocked_bindings(getGEO = function(...) list(GPL_FIXTURE = geo_fixture_eset), .package = "GEOquery")
+
+  dataset <- shiny::reactiveValues()
+  shiny::testServer(mod_dataset_server, args = list(id = "ds", dataset = dataset), {
+    session$setInputs(geo_accession = "GSE99999")
+    session$setInputs(geo_fetch_btn = 1)
+    ## geo_map_group/geo_map_sex are what geo_column_mapping's renderUI would have set as
+    ## defaults (the fixture's guessed "disease state:ch1"/"Sex:ch1" columns); testServer
+    ## doesn't run the client-side selectInput defaulting, so they're set explicitly here.
+    session$setInputs(geo_map_group = "disease state:ch1", geo_map_sex = "Sex:ch1", geo_map_batch = "(none)")
+
+    audit <- geo_import_audit()
+    expect_equal(audit$status, "ready")
+    expect_equal(audit$reasons, character(0))
+
+    row_val <- function(label) Find(function(r) identical(r[1], label), audit$rows)[2]
+    expect_equal(row_val("GEO accession"), "GSE99999")
+    expect_equal(row_val("Organism"), "Not reported")
+    expect_equal(row_val("Samples retrieved"), "10")
+    expect_equal(row_val("Disease/group field detected"), "Yes")
+    expect_equal(row_val("Sex field detected"), "Yes")
+    expect_equal(row_val("Female"), "5")
+    expect_equal(row_val("Male"), "5")
+    expect_equal(row_val("Missing sex"), "0")
+    expect_equal(row_val("Duplicates"), "Not detected")
+    expect_equal(row_val("Analysis-ready"), "Yes")
+    expect_equal(as.list(audit$group_counts), list(HC = 5L, RA = 5L))
+
+    ## The card is actually wired to the UI output the "Load this dataset" button sits under.
+    html <- fx_html_text(output$geo_import_audit_ui)
+    expect_true(grepl("Import audit", html, fixed = TRUE))
+    expect_true(grepl("analysis-ready", html, ignore.case = TRUE))
+  })
+})
+
+test_that("the import audit reports a blocking warning when fewer than 4 samples match", {
+  small_eset <- fx_geo_eset(n_samples = 2)
+  testthat::local_mocked_bindings(getGEO = function(...) list(GPL_FIXTURE = small_eset), .package = "GEOquery")
+
+  dataset <- shiny::reactiveValues()
+  shiny::testServer(mod_dataset_server, args = list(id = "ds", dataset = dataset), {
+    session$setInputs(geo_accession = "GSE88888")
+    session$setInputs(geo_fetch_btn = 1)
+    session$setInputs(geo_map_group = "disease state:ch1", geo_map_sex = "Sex:ch1", geo_map_batch = "(none)")
+
+    audit <- geo_import_audit()
+    expect_equal(audit$status, "blocked")
+    row_val <- function(label) Find(function(r) identical(r[1], label), audit$rows)[2]
+    expect_equal(row_val("Analysis-ready"), "Warning")
+    expect_true(any(grepl("Fewer than 4 sample IDs match", audit$reasons)))
   })
 })
 

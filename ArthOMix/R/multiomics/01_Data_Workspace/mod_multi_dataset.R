@@ -130,6 +130,8 @@ mo_block_ui <- function(ns, i, gen = 0) {
 mod_multi_dataset_ui <- function(id) {
   ns <- NS(id)
   tagList(
+    div(class = "empty-note", icon("circle-info"),
+        "You're here to load matched, per-subject data: raw expression and methylation measurements from the same samples, for DIABLO/SNF/MOFA to jointly model. Pick a preloaded reference cohort, upload your own matrices, or fetch matched series from GEO below. Looking to compare DEG/DMP result tables you've already computed instead? That's the Cross-Omics tab."),
     box(
       width = NULL, title = "Select Dataset Source", status = "primary", solidHeader = FALSE,
       radioButtons(ns("dataset_source"), NULL, choices = MO_SOURCE_CHOICES, selected = "preloaded", inline = TRUE)

@@ -32,7 +32,7 @@ function(input, output, session) {
       p(class = "submodule-desc",
         "One row per analysis run in this session, in the order they ran. Each record holds the exact parameters, seed, R and package versions, and a checksum of the input data. Download the full JSON to attach to a report or a manuscript supplement. Records are kept when the dataset changes; results are not."),
       p(class = "submodule-desc", icon("circle-info"),
-        " Coverage: every analysis run button in the Transcriptomics module writes a record here (Overview normalisation, Preprocessing, Differential Expression, WGCNA, Candidate Genes, MR, Colocalisation, Feature Selection, Diagnostic Model incl. External Validation, Sex Interaction, Cross-Tissue Replication, Cross-Ancestry MR Replication, Functional Enrichment, Immune Deconvolution, Biomarker Card); Cross-Omics (Expression/Methylation Integration, Biomarker Convergence, MR Evidence); and Multi-Omics (Cohort Harmonization, DIABLO/SNF Integration, SNF Clustering, Biomarker Discovery, Gene-CpG Mapping, Pathways). Methylomics is not yet wired to this shared log - its DMP tab writes its own downloadable manifest, as does Cross-Omics' Expression/Methylation Integration tab (in addition to writing here)."),
+        " Coverage: every analysis run button in the Transcriptomics module writes a record here (Overview normalisation, Preprocessing, Differential Expression, WGCNA, Candidate Genes, MR, Colocalisation, Feature Selection, Diagnostic Model incl. External Validation, Sex Interaction, Cross-Tissue Replication, Cross-Ancestry MR Replication, Functional Enrichment, Immune Deconvolution, Biomarker Card); Cross-Omics (Expression/Methylation Integration, Biomarker Convergence, MR Convergence); and Multi-Omics (Cohort Harmonization, DIABLO/SNF Integration, SNF Clustering, Biomarker Discovery, Gene-CpG Mapping, Pathways). Methylomics is not yet wired to this shared log - its DMP tab writes its own downloadable manifest, as does Cross-Omics' Expression/Methylation Integration tab (in addition to writing here)."),
       div(class = "table-toolbar",
           downloadButton("download_analysis_records", "Download all records (.json)", class = "btn-sm btn-default"),
           actionButton("clear_analysis_records_btn", "Clear records", icon = icon("trash"), class = "btn-sm btn-default")),
@@ -174,7 +174,7 @@ function(input, output, session) {
   })
 
   output$cx_arthochat_hint <- renderUI({
-    hint <- if (identical(input$cx_menu, "MR Evidence")) {
+    hint <- if (identical(input$cx_menu, "MR Convergence")) {
       "Need help selecting MR data - which sex's evidence, or preloaded vs. your own upload? Ask ArthOChat."
     } else {
       "Questions about how the panels converge, or which sex/data source to select? Ask ArthOChat."
@@ -257,12 +257,20 @@ function(input, output, session) {
   mx_added <- reactiveValues(ids = character(0))
 
   ## Same steps as pressing a sub-module card's "Add" button; also used by the guided workflow.
+  ## Inserted by pipeline rank (mx_rank(), defined below with the rest of the Methylomics workflow
+  ## shell), so tabs behind the hidden strip read Dataset -> step 2 -> ... -> step 8 -> Sub-modules,
+  ## the same as tx_insert_submodule.
   mx_insert_submodule <- function(m) {
     hid <- m$config$id
+    r <- mx_rank(hid)
+    later <- Filter(function(x) mx_rank(x) > r, mx_added$ids)
+    target <- if (length(later)) {
+      MX_MODULES_BY_ID[[later[[which.min(vapply(later, mx_rank, integer(1)))]]]]$config$title
+    } else "Sub-modules"
     insertTab(
       session = session, inputId = "mx_menu",
       tabPanel(m$config$title, br(), m$ui(paste0("mx_", hid))),
-      target = "Sub-modules", position = "before", select = TRUE
+      target = target, position = "before", select = TRUE
     )
     mx_added$ids <- union(mx_added$ids, hid)
     shinyjs::addClass(id = paste0("mx_smcard_", hid), class = "sm-card-active")
@@ -600,7 +608,7 @@ function(input, output, session) {
         n <- st$n
         ## Only the analyses the design actually chose - an empty step is noise, not progress.
         keys <- intersect(tx_step_keys(n), wf_tx$selected)
-        ## Steps 3 and 4 are setup, not analyses - once the design is fixed they are nothing to
+        ## Steps 2 and 4 are setup, not analyses - once the design is fixed they are nothing to
         ## track. Step 1 stays because the Dataset tab has to remain reachable.
         if (!length(keys) && n != 1L) return(NULL)
         ## A step only goes green when the analyses in it have actually produced results; setup
@@ -609,11 +617,11 @@ function(input, output, session) {
         rows <- if (n == 1L) list(dataset_row)
                 else lapply(Filter(function(k) TX_STEP_MAP[[k]]$id %in% shown_ids, keys), open_row)
         hint <- if (length(rows)) NULL else tags$li(class = "sidebar-step-empty", switch(as.character(n),
-          "3" = "Set in the guide, or on the Differential Expression page.",
+          "2" = "Set in the guide, or on the Differential Expression page.",
           "4" = "Set in the guide.",
           "Nothing added yet - use + Add analyses."))
         tags$ul(class = "sidebar-nav sidebar-step-group",
-                omics_sidebar_step_header(n, st$label, step_status), rows, hint)
+                omics_sidebar_step_header(st$label, step_status), rows, hint)
       }),
       add_btn
     )
@@ -675,7 +683,7 @@ function(input, output, session) {
   ## screen next to the breadcrumb. (This slot used to hold the read-only contrast line; the
   ## breadcrumb and the design page already state the contrast, so it was saying it a third time.)
   output$tx_settings_banner <- renderUI({
-    if (!isTRUE(wf_guide$active)) return(NULL)
+    if (!isTRUE(wf_guide$active) || !identical(wf_guide$layer, "transcriptomics")) return(NULL)
     ## The page on screen wins when it maps to one specific step (e.g. the Dataset tab is always
     ## step 1); on a page that spans several steps (Custom Analysis Design, Sub-modules) there is
     ## nothing to disagree with, so the guide's own position stands.
@@ -708,26 +716,6 @@ function(input, output, session) {
   })
   outputOptions(output, "mx_sidebar_arthochat_hint", suspendWhenHidden = FALSE)
 
-  highlight_mx_sidebar <- function() {
-    req(input$mx_menu)
-    shinyjs::runjs(sprintf(
-      "(function retry(n){
-         var col = $('.omics-sidebar-col:visible');
-         if (col.length) {
-           col.find('.sidebar-nav-item').removeClass('active');
-           col.find('.sidebar-nav-item[data-match=\"%s\"]').addClass('active');
-         } else if (n > 0) {
-           setTimeout(function(){ retry(n - 1); }, 50);
-         }
-       })(20);",
-      gsub('(["\\\\])', "\\\\\\1", input$mx_menu)
-    ))
-  }
-  observeEvent(input$mx_menu, highlight_mx_sidebar())
-  observeEvent(input$sidebar_tabs, {
-    if (identical(input$sidebar_tabs, "methylomics")) highlight_mx_sidebar()
-  }, ignoreInit = TRUE)
-
   jump_to_mx_submodule <- function(mod_id, sm_filter = NULL) {
     cfg <- MX_MODULES_BY_ID[[mod_id]]$config
     if (mod_id %in% mx_added$ids) {
@@ -738,39 +726,264 @@ function(input, output, session) {
     }
   }
 
-  observeEvent(input$sidebar_nav_methylomics_dataset, {
-    updateTabsetPanel(session, "mx_menu", selected = "Dataset")
-  }, ignoreInit = TRUE)
-  observeEvent(input$sidebar_nav_methylomics_celltype, {
-    jump_to_mx_submodule("celltype", sm_filter = "Cell-Type Deconvolution")
-  }, ignoreInit = TRUE)
-  observeEvent(input$sidebar_nav_methylomics_submodules, {
-    updateTabsetPanel(session, "mx_menu", selected = "Sub-modules")
+  ## ---------------------------------------------------------------------------------------------
+  ## Methylomics workflow shell, mirroring the Transcriptomics one above: a hidden tabset driven
+  ## entirely by a server-rendered sidebar (MX_STEP_MAP in R/workflow_guide.R), instead of the
+  ## plain static nav list every other omics page still uses.
+  ## ---------------------------------------------------------------------------------------------
+  wf_mx <- reactiveValues(
+    contrast = NULL, sex_mode = NULL, selected = character(0),
+    stamps = list(), fingerprints = list(), seq = 0L, active_key = "__dataset__",
+    configured = FALSE
+  )
+
+  mx_dataset_state <- reactive({
+    meta <- methyl_dataset$sample_sheet
+    list(
+      ok = is.data.frame(meta) && nrow(meta) > 0,
+      sex_ok = length(wf_sex_levels(meta, wf_sex_col(meta))) >= 2,
+      load_id = NULL
+    )
+  })
+
+  ## Same fallback chain as tx_effective_contrast(): the guide's own choice, else the DMP page's
+  ## live inputs, else the dataset's own default group column.
+  mx_effective_contrast <- reactive({
+    if (!is.null(wf_mx$contrast)) return(c(wf_mx$contrast, list(source = "guide")))
+    col <- input[["mx_dmp-live_group_col"]]
+    ref <- input[["mx_dmp-live_ref"]]
+    comp <- input[["mx_dmp-live_comp"]]
+    if (!is.null(col) && nzchar(ref %||% "") && nzchar(comp %||% "") && !identical(ref, comp)) {
+      return(list(col = col, ref = ref, comp = comp, source = "page"))
+    }
+    meta <- methyl_dataset$sample_sheet
+    gc <- wf_group_col(meta)
+    if (is.null(gc)) return(NULL)
+    dc <- wf_default_contrast(meta[[gc]])
+    if (is.null(dc)) return(NULL)
+    list(col = gc, ref = dc$ref, comp = dc$comp, source = "default")
+  })
+
+  mx_wf_settings <- function() {
+    ct <- mx_effective_contrast()
+    list(contrast = if (is.null(ct)) NULL else ct[c("col", "ref", "comp")],
+         sex_mode = wf_mx$sex_mode, stamps = wf_mx$stamps, fingerprints = wf_mx$fingerprints)
+  }
+
+  mx_statuses <- reactive({
+    ds <- mx_dataset_state()
+    set <- mx_wf_settings()
+    titles <- wf_step_titles(map = MX_STEP_MAP, registry = MX_MODULES_BY_ID)
+    stats::setNames(lapply(names(MX_STEP_MAP), function(k) {
+      wf_module_status(k, ds, methyl_results, set, map = MX_STEP_MAP, titles = titles)
+    }), names(MX_STEP_MAP))
+  })
+
+  ## Catalogue cards carry the same status as the sidebar, same as Transcriptomics (server.R:631-646)
+  ## - the Sub-modules page's own category grouping is untouched, only each card's state label.
+  observe({
+    sts <- mx_statuses()
+    ids <- mx_added$ids
+    all_states <- paste(paste0("sm-state-", names(WF_STATUS_LABEL)), collapse = " ")
+    lapply(Filter(function(e) !e$alias, MX_STEP_MAP), function(e) {
+      s <- sts[[e$key]]
+      shinyjs::html(id = paste0("mx_smstate_", e$id), html = if (e$id %in% ids) "Added" else "Add")
+      shinyjs::html(id = paste0("mx_smreason_", e$id), html = htmltools::htmlEscape(
+        if (identical(s$status, "done")) "Done" else
+        if (identical(s$status, "ready")) "Ready" else s$reason))
+      shinyjs::removeClass(id = paste0("mx_smcard_", e$id), class = all_states)
+      shinyjs::addClass(id = paste0("mx_smcard_", e$id), class = paste0("sm-state-", s$status))
+    })
+  })
+
+  ## Same fingerprint-stamping pattern as the Transcriptomics block above (server.R:451-472).
+  lapply(names(MX_STEP_MAP), function(k) {
+    entry <- MX_STEP_MAP[[k]]
+    observe({
+      has <- wf_has_result(entry, methyl_results)
+      isolate({
+        if (!has) {
+          if (!is.null(wf_mx$stamps[[k]])) {
+            st <- wf_mx$stamps; st[[k]] <- NULL; wf_mx$stamps <- st
+            fp <- wf_mx$fingerprints; fp[[k]] <- NULL; wf_mx$fingerprints <- fp
+          }
+          return()
+        }
+        wf_mx$seq <- (wf_mx$seq %||% 0L) + 1L
+        st <- wf_mx$stamps; st[[k]] <- wf_mx$seq; wf_mx$stamps <- st
+        fp <- wf_mx$fingerprints
+        set <- isolate(mx_wf_settings())
+        set$stamps <- st
+        fp[[k]] <- wf_fingerprint(k, isolate(mx_dataset_state()), set, map = MX_STEP_MAP)
+        wf_mx$fingerprints <- fp
+      })
+    })
+  })
+
+  mx_primary_key <- function(hid) {
+    hit <- Find(function(e) identical(e$id, hid) && !e$alias, MX_STEP_MAP)
+    if (is.null(hit)) NULL else hit$key
+  }
+  mx_rank <- function(hid) {
+    k <- mx_primary_key(hid)
+    if (is.null(k)) length(MX_STEP_MAP_ORDER) + 1L else match(k, MX_STEP_MAP_ORDER)
+  }
+  mx_open_inner_tab <- function(mod_id, tabset, tab) {
+    sel <- sprintf("#mx_%s-%s li a[data-value='%s']", mod_id, tabset, tab)
+    shinyjs::runjs(sprintf(
+      "(function retry(n){ var a = $('%s'); if (a.length) { a.tab('show'); } else if (n > 0) { setTimeout(function(){ retry(n - 1); }, 100); } })(40);",
+      gsub("'", "\\\\'", sel)
+    ))
+  }
+
+  observeEvent(input$mx_nav_go, {
+    key <- as.character(input$mx_nav_go)
+    wf_mx$active_key <- key
+    if (identical(key, "__dataset__")) {
+      updateTabsetPanel(session, "mx_menu", selected = "Dataset")
+      return()
+    }
+    if (identical(key, "__catalogue__")) {
+      updateTabsetPanel(session, "mx_menu", selected = "Sub-modules")
+      return()
+    }
+    if (identical(key, "__design__")) {
+      updateTabsetPanel(session, "mx_menu", selected = "Custom Analysis Design")
+      wf_guide$bar_hidden <- FALSE
+      return()
+    }
+    e <- MX_STEP_MAP[[key]]
+    req(e)
+    m <- MX_MODULES_BY_ID[[e$id]]
+    if (e$id %in% mx_added$ids) {
+      updateTabsetPanel(session, "mx_menu", selected = m$config$title)
+    } else {
+      mx_insert_submodule(m)
+    }
+    if (!is.null(e$tabset)) mx_open_inner_tab(e$id, e$tabset, e$tab)
   }, ignoreInit = TRUE)
 
-  MX_DYNAMIC_NAV_IDS <- c("qc", "normalization", "dmp")
-  lapply(MX_DYNAMIC_NAV_IDS, function(hid) {
-    m <- MX_MODULES_BY_ID[[hid]]
-    observeEvent(input[[paste0("sidebar_nav_methylomics_dyn_", hid)]], {
-      updateTabsetPanel(session, "mx_menu", selected = m$config$title)
-    }, ignoreInit = TRUE)
+  observeEvent(input$mx_crumb_home, {
+    updateTabsetPanel(session, "sidebar_tabs", selected = "home")
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$mx_menu, {
+    sel <- input$mx_menu
+    hid <- title_to_module_id(MX_MODULES, sel)
+    cur <- MX_STEP_MAP[[wf_mx$active_key %||% ""]]
+    if (is.null(hid)) {
+      wf_mx$active_key <- switch(sel,
+                                 "Sub-modules" = "__catalogue__",
+                                 "Custom Analysis Design" = "__design__",
+                                 "__dataset__")
+      return()
+    }
+    if (!is.null(cur) && identical(cur$id, hid)) return()
+    wf_mx$active_key <- mx_primary_key(hid) %||% wf_mx$active_key
   })
+
+  mx_step_keys <- function(n) {
+    names(MX_STEP_MAP)[vapply(MX_STEP_MAP, `[[`, integer(1), "step") == n]
+  }
 
   output$mx_sidebar_dynamic_nav <- renderUI({
-    tagList(lapply(MX_DYNAMIC_NAV_IDS, function(hid) {
-      if (!hid %in% mx_added$ids) return(NULL)
-      m <- MX_MODULES_BY_ID[[hid]]
-      tags$li(
-        tags$a(
-          id = paste0("sidebar_nav_methylomics_dyn_", hid), href = "#",
-          class = "sidebar-nav-item action-button",
-          `data-match` = m$config$title,
-          icon(m$config$icon), m$config$title
-        )
-      )
-    }))
+    sts <- mx_statuses()
+    titles <- wf_step_titles(map = MX_STEP_MAP, registry = MX_MODULES_BY_ID)
+    active <- wf_mx$active_key %||% "__dataset__"
+    shown_ids <- mx_added$ids
+
+    design_btn <- tags$ul(class = "sidebar-nav sidebar-nav-design", tags$li(tags$a(
+      href = "#", class = paste("sidebar-nav-item sidebar-design-item",
+                                if (identical(active, "__design__")) "active"),
+      title = "Customise the analysis - pick the dataset, the comparison, the sex design and which analyses to run",
+      onclick = "Shiny.setInputValue('mx_nav_go', '__design__', {priority: 'event'}); return false;",
+      icon("compass-drafting"), tags$span(class = "sidebar-step-label", "Custom Analysis Design")
+    )))
+    add_btn <- tags$ul(class = "sidebar-nav sidebar-nav-foot", tags$li(tags$a(
+      href = "#", class = "sidebar-nav-item sidebar-add-item",
+      onclick = "Shiny.setInputValue('mx_nav_go', '__catalogue__', {priority: 'event'}); return false;",
+      icon("plus"), "Add analyses"
+    )))
+    open_row <- function(k) {
+      e <- MX_STEP_MAP[[k]]
+      omics_sidebar_step_row(k, titles[[k]], MX_MODULES_BY_ID[[e$id]]$config$icon,
+                             sts[[k]]$status, sts[[k]]$reason, active = identical(active, k),
+                             input_id = "mx_nav_go")
+    }
+    dataset_row <- omics_sidebar_step_row(
+      "__dataset__", "Dataset", "database", "ready",
+      methyl_dataset$source %||% "No dataset loaded yet.",
+      active = identical(active, "__dataset__"), input_id = "mx_nav_go")
+
+    if (!isTRUE(wf_mx$configured)) {
+      return(tagList(
+        design_btn,
+        tags$ul(
+          class = "sidebar-nav sidebar-step-group",
+          tags$li(class = "sidebar-step-header", tags$span(class = "sidebar-step-name", "On this page")),
+          dataset_row,
+          lapply(Filter(function(k) MX_STEP_MAP[[k]]$id %in% shown_ids, names(MX_STEP_MAP)), open_row)
+        ),
+        add_btn
+      ))
+    }
+
+    tagList(
+      design_btn,
+      lapply(WF_STEPS, function(st) {
+        n <- st$n
+        keys <- intersect(mx_step_keys(n), wf_mx$selected)
+        if (!length(keys) && n != 1L) return(NULL)
+        step_status <- wf_step_status(vapply(keys, function(k) sts[[k]]$status, character(1)))
+        rows <- if (n == 1L) list(dataset_row)
+                else lapply(Filter(function(k) MX_STEP_MAP[[k]]$id %in% shown_ids, keys), open_row)
+        hint <- if (length(rows)) NULL else tags$li(class = "sidebar-step-empty", switch(as.character(n),
+          "2" = "Set in the guide, or on the Differential Methylation Position page.",
+          "4" = "Set in the guide.",
+          "Nothing added yet - use + Add analyses."))
+        tags$ul(class = "sidebar-nav sidebar-step-group",
+                omics_sidebar_step_header(st$label, step_status), rows, hint)
+      }),
+      add_btn
+    )
   })
   outputOptions(output, "mx_sidebar_dynamic_nav", suspendWhenHidden = FALSE)
+
+  mx_active_step <- reactive({
+    key <- wf_mx$active_key %||% "__dataset__"
+    if (identical(key, "__catalogue__") || identical(key, "__design__")) NULL
+    else if (identical(key, "__dataset__") || is.null(MX_STEP_MAP[[key]])) 1L
+    else MX_STEP_MAP[[key]]$step
+  })
+
+  output$mx_page_subtitle <- renderUI({
+    key <- wf_mx$active_key %||% "__dataset__"
+    titles <- wf_step_titles(map = MX_STEP_MAP, registry = MX_MODULES_BY_ID)
+    step <- mx_active_step()
+    leaf <- if (identical(key, "__catalogue__")) "Add analyses"
+            else if (identical(key, "__design__")) "Custom Analysis Design"
+            else if (identical(key, "__dataset__") || is.null(MX_STEP_MAP[[key]])) "Dataset"
+            else titles[[key]]
+    crumb <- list(step = step, leaf = leaf)
+    sep <- tags$span(class = "crumb-sep", HTML("&rsaquo;"))
+    tags$nav(
+      class = "page-breadcrumb",
+      tags$a(href = "#", class = "crumb-link",
+             onclick = "Shiny.setInputValue('mx_crumb_home', Math.random(), {priority: 'event'}); return false;",
+             icon("house"), " Home"),
+      sep, tags$span(class = "crumb-here", "Methylomics"),
+      if (!is.null(crumb$step)) tagList(sep, tags$span(class = "crumb-step",
+        sprintf("Step %d · %s", crumb$step, WF_STEP_LABEL[[crumb$step]]))),
+      sep, tags$strong(class = "crumb-leaf", crumb$leaf)
+    )
+  })
+
+  output$mx_settings_banner <- renderUI({
+    if (!isTRUE(wf_guide$active) || !identical(wf_guide$layer, "methylomics")) return(NULL)
+    step <- mx_active_step() %||% wf_guide$step
+    div(class = "wf-header-steps", wf_bar_steps_ui(step, wf_guide$done))
+  })
+  outputOptions(output, "mx_settings_banner", suspendWhenHidden = FALSE)
 
   jump_to_cx_submodule <- function(mod_id, sm_filter = NULL) {
     cfg <- CX_MODULES_BY_ID[[mod_id]]$config
@@ -785,8 +998,35 @@ function(input, output, session) {
   observeEvent(input$sidebar_nav_crossomics_dataset, {
     updateTabsetPanel(session, "cx_menu", selected = "Dataset")
   }, ignoreInit = TRUE)
+  observeEvent(input$sidebar_nav_crossomics_design, {
+    updateTabsetPanel(session, "cx_menu", selected = "Custom Analysis Design")
+  }, ignoreInit = TRUE)
   observeEvent(input$sidebar_nav_crossomics_submodules, {
     updateTabsetPanel(session, "cx_menu", selected = "Sub-modules")
+  }, ignoreInit = TRUE)
+
+  ## Cross-Omics has no dependency graph, so "Custom Analysis Design" is a plain checklist of its
+  ## three sub-modules (see wf_design_shell_ui in R/workflow_guide.R) rather than a preset pipeline.
+  output$cx_design_intro <- renderUI({
+    wf_design_shell_ui("Cross-Omics", CX_MODULES, "cx_design_pick", "cx_design_apply",
+                       selected = isolate(input$cx_design_pick) %||% character(0),
+                       purpose = CX_TAB_PURPOSE)
+  })
+  outputOptions(output, "cx_design_intro", suspendWhenHidden = FALSE)
+
+  cx_insert_one <- function(hid) {
+    m <- CX_MODULES_BY_ID[[hid]]
+    insertTab(session = session, inputId = "cx_menu", tabPanel(m$config$title, br(), m$ui(paste0("cx_", hid))),
+              target = "Sub-modules", position = "before", select = FALSE)
+    cx_added$ids <- union(cx_added$ids, hid)
+    shinyjs::addClass(id = paste0("cx_smcard_", hid), class = "sm-card-active")
+    shinyjs::html(id = paste0("cx_smstate_", hid), html = "Added")
+  }
+  observeEvent(input$cx_design_apply, {
+    picked <- input$cx_design_pick %||% character(0)
+    req(length(picked) > 0)
+    for (hid in setdiff(picked, cx_added$ids)) cx_insert_one(hid)
+    updateTabsetPanel(session, "cx_menu", selected = CX_MODULES_BY_ID[[picked[[1]]]]$config$title)
   }, ignoreInit = TRUE)
 
   lapply(CX_MODULES, function(m) {
@@ -825,8 +1065,35 @@ function(input, output, session) {
   observeEvent(input$sidebar_nav_multiomics_dataset, {
     updateTabsetPanel(session, "mo_menu", selected = "Dataset")
   }, ignoreInit = TRUE)
+  observeEvent(input$sidebar_nav_multiomics_design, {
+    updateTabsetPanel(session, "mo_menu", selected = "Custom Analysis Design")
+  }, ignoreInit = TRUE)
   observeEvent(input$sidebar_nav_multiomics_submodules, {
     updateTabsetPanel(session, "mo_menu", selected = "Sub-modules")
+  }, ignoreInit = TRUE)
+
+  ## Multi-Omics has no dependency graph, so "Custom Analysis Design" is a plain checklist of its
+  ## sub-modules (see wf_design_shell_ui in R/workflow_guide.R) rather than a preset pipeline.
+  output$mo_design_intro <- renderUI({
+    wf_design_shell_ui("Multi-Omics", MULTI_MODULES, "mo_design_pick", "mo_design_apply",
+                       selected = isolate(input$mo_design_pick) %||% character(0),
+                       purpose = MO_TAB_PURPOSE)
+  })
+  outputOptions(output, "mo_design_intro", suspendWhenHidden = FALSE)
+
+  mo_insert_one <- function(hid) {
+    m <- MULTI_MODULES_BY_ID[[hid]]
+    insertTab(session = session, inputId = "mo_menu", tabPanel(m$config$title, br(), m$ui(paste0("mo_", hid))),
+              target = "Sub-modules", position = "before", select = FALSE)
+    mo_added$ids <- union(mo_added$ids, hid)
+    shinyjs::addClass(id = paste0("mo_smcard_", hid), class = "sm-card-active")
+    shinyjs::html(id = paste0("mo_smstate_", hid), html = "Added")
+  }
+  observeEvent(input$mo_design_apply, {
+    picked <- input$mo_design_pick %||% character(0)
+    req(length(picked) > 0)
+    for (hid in setdiff(picked, mo_added$ids)) mo_insert_one(hid)
+    updateTabsetPanel(session, "mo_menu", selected = MULTI_MODULES_BY_ID[[picked[[1]]]]$config$title)
   }, ignoreInit = TRUE)
 
   lapply(MULTI_MODULES, function(m) {
@@ -864,27 +1131,49 @@ function(input, output, session) {
       ## Cross-Omics / Multi-Omics: no guided pipeline, so the picker just opens the section.
       section = function(layer) updateTabsetPanel(session, "sidebar_tabs", selected = layer),
       apply = function(layer, keys) {
-        if (!identical(layer, "transcriptomics")) return(invisible())
-        ids <- unique(vapply(intersect(keys, names(TX_STEP_MAP)),
-                             function(k) TX_STEP_MAP[[k]]$id, character(1)))
-        for (hid in setdiff(ids, added$ids)) tx_insert_submodule(TX_MODULES_BY_ID[[hid]])
-        first <- intersect(keys, names(TX_STEP_MAP))
-        if (length(first)) {
-          e <- TX_STEP_MAP[[first[[1]]]]
-          updateTabsetPanel(session, "tx_menu", selected = TX_MODULES_BY_ID[[e$id]]$config$title)
-          wf_tx$active_key <- first[[1]]
+        if (identical(layer, "transcriptomics")) {
+          ids <- unique(vapply(intersect(keys, names(TX_STEP_MAP)),
+                               function(k) TX_STEP_MAP[[k]]$id, character(1)))
+          for (hid in setdiff(ids, added$ids)) tx_insert_submodule(TX_MODULES_BY_ID[[hid]])
+          first <- intersect(keys, names(TX_STEP_MAP))
+          if (length(first)) {
+            e <- TX_STEP_MAP[[first[[1]]]]
+            updateTabsetPanel(session, "tx_menu", selected = TX_MODULES_BY_ID[[e$id]]$config$title)
+            wf_tx$active_key <- first[[1]]
+          }
+        } else if (identical(layer, "methylomics")) {
+          ids <- unique(vapply(intersect(keys, names(MX_STEP_MAP)),
+                               function(k) MX_STEP_MAP[[k]]$id, character(1)))
+          for (hid in setdiff(ids, mx_added$ids)) mx_insert_submodule(MX_MODULES_BY_ID[[hid]])
+          first <- intersect(keys, names(MX_STEP_MAP))
+          if (length(first)) {
+            e <- MX_STEP_MAP[[first[[1]]]]
+            updateTabsetPanel(session, "mx_menu", selected = MX_MODULES_BY_ID[[e$id]]$config$title)
+            wf_mx$active_key <- first[[1]]
+          }
         }
       },
       design = function(layer) {
         updateTabsetPanel(session, "sidebar_tabs", selected = layer)
-        updateTabsetPanel(session, "tx_menu", selected = "Custom Analysis Design")
-        wf_tx$active_key <- "__design__"
+        if (identical(layer, "transcriptomics")) {
+          updateTabsetPanel(session, "tx_menu", selected = "Custom Analysis Design")
+          wf_tx$active_key <- "__design__"
+        } else if (identical(layer, "methylomics")) {
+          updateTabsetPanel(session, "mx_menu", selected = "Custom Analysis Design")
+          wf_mx$active_key <- "__design__"
+        }
       },
       ## Inserts a module's tab without switching to it, so its inputs exist for the guide to read.
       mount = function(layer, hid) {
-        if (!identical(layer, "transcriptomics") || hid %in% added$ids) return(invisible())
-        tx_insert_submodule(TX_MODULES_BY_ID[[hid]])
-        updateTabsetPanel(session, "tx_menu", selected = "Custom Analysis Design")
+        if (identical(layer, "transcriptomics")) {
+          if (hid %in% added$ids) return(invisible())
+          tx_insert_submodule(TX_MODULES_BY_ID[[hid]])
+          updateTabsetPanel(session, "tx_menu", selected = "Custom Analysis Design")
+        } else if (identical(layer, "methylomics")) {
+          if (hid %in% mx_added$ids) return(invisible())
+          mx_insert_submodule(MX_MODULES_BY_ID[[hid]])
+          updateTabsetPanel(session, "mx_menu", selected = "Custom Analysis Design")
+        }
       },
       open = function(layer, hid) {
         updateTabsetPanel(session, "sidebar_tabs", selected = layer)
@@ -899,14 +1188,20 @@ function(input, output, session) {
     )
   )
 
-  ## The guide owns the contrast, the sex design and the chosen analyses; the shell mirrors them so
-  ## the sidebar, the cards and the read-only banner all use the one setting (transcriptomics only).
+  ## The guide owns the contrast, the sex design and the chosen analyses; each layer's shell mirrors
+  ## them so its sidebar, cards and read-only banner all use the one setting.
   observe({
-    if (!identical(wf_guide$layer, "transcriptomics")) return()
-    wf_tx$contrast <- wf_guide$contrast
-    wf_tx$sex_mode <- wf_guide$sex_mode
-    wf_tx$selected <- wf_guide$selected %||% character(0)
-    wf_tx$configured <- isTRUE(wf_guide$configured)
+    if (identical(wf_guide$layer, "transcriptomics")) {
+      wf_tx$contrast <- wf_guide$contrast
+      wf_tx$sex_mode <- wf_guide$sex_mode
+      wf_tx$selected <- wf_guide$selected %||% character(0)
+      wf_tx$configured <- isTRUE(wf_guide$configured)
+    } else if (identical(wf_guide$layer, "methylomics")) {
+      wf_mx$contrast <- wf_guide$contrast
+      wf_mx$sex_mode <- wf_guide$sex_mode
+      wf_mx$selected <- wf_guide$selected %||% character(0)
+      wf_mx$configured <- isTRUE(wf_guide$configured)
+    }
   })
 
   observeEvent(input$header_search_submit, {
@@ -963,20 +1258,10 @@ function(input, output, session) {
     ")
   }, ignoreInit = TRUE)
 
-  output$mx_page_subtitle <- renderUI({
-    sel <- input$mx_menu %||% "Dataset"
-    txt <- switch(sel,
-      "Dataset" = "Load a methylation dataset",
-      "Sub-modules" = "Add or remove sub-modules.",
-      sel
-    )
-    p(txt)
-  })
-
   output$cx_page_subtitle <- renderUI({
     sel <- input$cx_menu %||% "Dataset"
     txt <- switch(sel,
-      "Dataset" = "Load a DEG/DMP data",
+      "Dataset" = CX_TAB_PURPOSE,
       "Sub-modules" = "Add or remove sub-modules.",
       sel
     )
@@ -986,7 +1271,7 @@ function(input, output, session) {
   output$mo_page_subtitle <- renderUI({
     sel <- input$mo_menu %||% "Dataset"
     txt <- switch(sel,
-      "Dataset" = NULL,
+      "Dataset" = MO_TAB_PURPOSE,
       "Sub-modules" = "Add or remove sub-modules.",
       sel
     )

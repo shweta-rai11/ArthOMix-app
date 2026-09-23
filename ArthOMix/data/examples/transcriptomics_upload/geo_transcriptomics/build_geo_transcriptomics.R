@@ -28,7 +28,11 @@ specs <- list(
                    supp = "GSE178388_PedBatch_all_counts_matrix.csv.gz",
                    recode = c(covid = "COVID", healthy = "Healthy", MISC = "MISC")),
   GSE77298  = list(platform = NULL, group = "disease state", sex = NULL, log2 = TRUE,
-                   recode = c("Healthy control" = "HC", "Rheumatoid arthritis" = "RA"))
+                   recode = c("Healthy control" = "HC", "Rheumatoid arthritis" = "RA")),
+  GSE117769 = list(platform = NULL, group = "phenotype", sex = "gender",
+                   supp = "GSE117769_ra-counts-matrix-EnsembIDs-GRCh37.p10.txt.gz",
+                   recode = c(Healthy = "HC", "Rheumatoid arthritis" = "RA", "Ankylosing spondylitis" = "AS",
+                              "Psoriatic arthritis" = "PsA", "Rheumatoid or Psoriatic arthritis" = NA))
 )
 sp <- specs[[gse]]; if (is.null(sp)) stop("no spec for ", gse)
 
@@ -96,6 +100,14 @@ if (is.null(sp$supp)) {
     n_ens <- nrow(mat); mat <- maxmean_collapse(mat, unname(sym))
     cat(sprintf("%s: %d Ensembl ids -> %d symbols\n", gse, n_ens, nrow(mat)))
     key <- sub("^[A-Z][0-9]+_", "", meta$title)                              # "C1_3748.1" -> 3748.1
+  } else if (gse == "GSE117769") {
+    raw <- read.delim(gzfile(f), check.names = FALSE, stringsAsFactors = FALSE)
+    mat <- as.matrix(raw[, -1]); ens <- trimws(as.character(raw[[1]]))
+    suppressPackageStartupMessages(library(org.Hs.eg.db))
+    sym <- suppressMessages(AnnotationDbi::mapIds(org.Hs.eg.db, keys = ens, column = "SYMBOL", keytype = "ENSEMBL", multiVals = "first"))
+    n_ens <- nrow(mat); mat <- maxmean_collapse(mat, unname(sym))
+    cat(sprintf("%s: %d Ensembl ids -> %d symbols\n", gse, n_ens, nrow(mat)))
+    key <- sub(":.*$", "", meta$title)                              # "C137_..._L004: Donor C137 ..." -> C137_..._L004
   }
   idx <- match(key, colnames(mat))
   if (any(is.na(idx))) stop("unmatched samples: ", paste(meta$title[is.na(idx)], collapse = ", "))

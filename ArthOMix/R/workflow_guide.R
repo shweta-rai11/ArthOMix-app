@@ -5,8 +5,8 @@
 
 WF_STEPS <- list(
   list(n = 1L, label = "Choose data",         icon = "database",     blurb = "Pick transcriptomics or methylomics and load a dataset."),
-  list(n = 2L, label = "Check samples",       icon = "users",        blurb = "See the cohort composition - group and sex counts - before picking an analysis design."),
-  list(n = 3L, label = "Choose analysis",     icon = "list-check",   blurb = "Pick which analyses to run, confirm the comparison (or change it) and the sex design, then lock it in."),
+  list(n = 2L, label = "Choose analysis",     icon = "list-check",   blurb = "Pick which analyses to run, confirm the comparison (or change it) and the sex design, then lock it in."),
+  list(n = 3L, label = "Check samples",       icon = "users",        blurb = "See the cohort composition - group and sex counts - for the design just locked in."),
   list(n = 4L, label = "Run analysis",        icon = "play",         blurb = "Run the chosen analyses on their existing pages."),
   list(n = 5L, label = "Explore biomarkers",  icon = "star",         blurb = "Narrow the results to a candidate feature set and see what it is enriched for."),
   list(n = 6L, label = "Biomarker modeling",  icon = "sliders",      blurb = "Turn the candidates into a consensus panel and train a classifier on it."),
@@ -69,9 +69,9 @@ wf_step_entry <- function(key, id, step, hard = list(), soft = character(0), slo
 
 TX_STEP_MAP <- local({
   e <- list(
-    wf_step_entry("overview", "overview", 2, hard = list("dataset"), fp = "dataset"),
+    wf_step_entry("overview", "overview", 3, hard = list("dataset"), fp = "dataset"),
     ## Preprocessing writes results$study_meta, not results$preprocessing.
-    wf_step_entry("preprocessing", "preprocessing", 2, hard = list("dataset"), slot = "study_meta",
+    wf_step_entry("preprocessing", "preprocessing", 3, hard = list("dataset"), slot = "study_meta",
                   fp = "dataset", optional = TRUE,
                   note = "Suggested when Overview shows more than one source dataset or batch."),
     wf_step_entry("dge", "dge", 4, hard = list("dataset", "contrast"), soft = "preprocessing",
@@ -115,6 +115,63 @@ TX_STEP_MAP <- local({
 ## Registry order, used to break ties inside a step so tabs and cards keep the catalogue's own order.
 TX_STEP_MAP_ORDER <- names(TX_STEP_MAP)
 
+## Methylomics' own step map, mirroring TX_STEP_MAP above. Verified against each module's own
+## req()/validate() calls on 2026-09-22 (not guessed from its name or MX_MODULES position) - seven
+## differ from a naive mirror of the transcriptomics map, called out below.
+MX_STEP_MAP <- local({
+  e <- list(
+    ## Writes nothing (a pure QC report), so it can reach "ready" but never "done" - same shape as
+    ## TX's overview entry.
+    wf_step_entry("qc", "qc", 3, hard = list("dataset"), fp = "dataset"),
+    ## Writes results$normalization (metadata only); the matrix it produces only replaces
+    ## methyl_dataset$beta when the page's own "Promote" button is pressed, a separate action this
+    ## guide does not automate. mod_methyl_normalization.R:578 vs 582-587.
+    wf_step_entry("normalization", "normalization", 3, hard = list("dataset"), fp = "dataset",
+                  optional = TRUE, note = "Suggested if the loaded dataset has not been normalized yet."),
+    wf_step_entry("dmp", "dmp", 4, hard = list("dataset", "contrast"), soft = "celltype",
+                  slot = "dmp", fp = c("dataset", "contrast", "sex_mode")),
+    ## mod_methyl_dmr.R writes both results$dmr (metadata) and results$dmr_table (the table
+    ## Candidate CpGs actually reads, mod_methyl_candidates.R:918) - the slot tracks the latter.
+    wf_step_entry("dmr", "dmr", 4, hard = list("dataset", "contrast"), slot = "dmr_table",
+                  fp = c("dataset", "contrast", "sex_mode")),
+    wf_step_entry("interaction", "interaction", 4, hard = list("dataset", "sex"),
+                  fp = c("dataset", "contrast")),
+    ## mod_methyl_wgcna.R writes results$wgcna_module_assignment, not results$wgcna, and only for a
+    ## live (non-preloaded) run (mod_methyl_wgcna.R:523).
+    wf_step_entry("wgcna", "wgcna", 4, hard = list("dataset"), slot = "wgcna_module_assignment",
+                  fp = "dataset"),
+    ## mQTL/GWAS summary statistics, bundled or uploaded; neither needs a loaded dataset.
+    wf_step_entry("mr", "mr", 4),
+    wf_step_entry("coloc", "coloc", 4),
+    wf_step_entry("celltype", "celltype", 4, hard = list("dataset"), fp = "dataset"),
+    ## Candidate CpGs' default ("live") source overlaps the WGCNA module assignment with the DMR
+    ## table - both required, neither optional (mod_methyl_candidates.R:327-341). Writes
+    ## results$candidate_cpgs (summary counts only), not results$candidates.
+    wf_step_entry("candidates", "candidates", 5, hard = list("wgcna", "dmr"), slot = "candidate_cpgs"),
+    ## Diverges from TX's featureselection: this page has its own dataset/contrast picker and does
+    ## not read results$candidates, results$wgcna_module_assignment or results$dmr_table at all
+    ## (mod_methyl_featureselection.R, whole-file grep for `results$` reads: none).
+    wf_step_entry("featureselection", "featureselection", 6, hard = list("dataset", "contrast"),
+                  fp = c("dataset", "contrast", "sex_mode")),
+    ## Diverges from TX's diagnostic: this page's `dataset` parameter is never read - every training
+    ## cohort and CpG panel is a bundled default or an uploaded file, never the live methyl_dataset or
+    ## methyl_results (mod_methyl_diagnostic.R, whole-file grep for `dataset$`: none). It writes both
+    ## a flat results$diagnostic (overwritten by whichever stratum ran last) and a keyed
+    ## results$diagnostic_models that Validation reads; the slot tracks the latter.
+    wf_step_entry("diagnostic", "diagnostic", 6, slot = "diagnostic_models"),
+    ## External Validation reads results$diagnostic_models (mod_methyl_validation.R:357), not the
+    ## flat results$diagnostic - it is its own tab, unlike TX's diagnostic_external alias.
+    wf_step_entry("validation", "validation", 7, hard = list("diagnostic")),
+    ## Diverges from TX's biomarkercard: every cross-module figure here is a bundled/static lookup,
+    ## never a live methyl_results read (mod_methyl_biomarkercard.R, whole-file grep for `results$`
+    ## reads: none) - so, unlike TX, it carries no soft dependency on dmp/candidates/featureselection/
+    ## diagnostic; marking one would make it falsely "stale" when they re-run.
+    wf_step_entry("biomarkercard", "biomarkercard", 8)
+  )
+  stats::setNames(e, vapply(e, `[[`, character(1), "key"))
+})
+MX_STEP_MAP_ORDER <- names(MX_STEP_MAP)
+
 WF_STATUS_LABEL <- c(locked = "Locked", ready = "Ready", done = "Done", stale = "Stale")
 WF_STATUS_ORDER <- c(locked = 1L, ready = 2L, stale = 3L, done = 4L)
 
@@ -130,7 +187,7 @@ wf_step_status <- function(statuses) {
 
 WF_SETTING_LABEL <- c(
   dataset  = "a loaded dataset",
-  contrast = "a comparison (Step 3)",
+  contrast = "a comparison (Step 2)",
   sex      = "a sex column with at least two values"
 )
 
@@ -268,7 +325,8 @@ wf_stale_reason <- function(recorded, expected, titles = NULL) {
 ## For an any-of group the already-selected alternative wins, otherwise the first one listed.
 wf_required_closure <- function(selected_ids, map = TX_STEP_MAP, titles = NULL) {
   if (is.null(titles)) titles <- wf_step_titles(map)
-  keys <- intersect(TX_STEP_MAP_ORDER, unique(selected_ids))
+  map_order <- names(map)
+  keys <- intersect(map_order, unique(selected_ids))
   added <- list()
   repeat {
     grown <- FALSE
@@ -282,7 +340,7 @@ wf_required_closure <- function(selected_ids, map = TX_STEP_MAP, titles = NULL) 
         grown <- TRUE
       }
     }
-    keys <- intersect(TX_STEP_MAP_ORDER, unique(keys))
+    keys <- intersect(map_order, unique(keys))
     if (!grown) break
   }
   list(keys = keys, added = added)
@@ -291,9 +349,10 @@ wf_required_closure <- function(selected_ids, map = TX_STEP_MAP, titles = NULL) 
 ## Selected modules in dependency order: hard edges always, soft edges when both ends are selected.
 ## Ties break by step, then by registry order, so the result is deterministic.
 wf_run_order <- function(selected_ids, map = TX_STEP_MAP) {
-  keys <- intersect(TX_STEP_MAP_ORDER, unique(selected_ids))
+  map_order <- names(map)
+  keys <- intersect(map_order, unique(selected_ids))
   if (!length(keys)) return(character(0))
-  rank <- stats::setNames(seq_along(TX_STEP_MAP_ORDER), TX_STEP_MAP_ORDER)
+  rank <- stats::setNames(seq_along(map_order), map_order)
   deps <- lapply(keys, function(k) {
     d <- intersect(c(unlist(map[[k]]$hard, use.names = FALSE), map[[k]]$soft), keys)
     ## Never let a soft edge point backwards into a cycle.
@@ -315,17 +374,17 @@ wf_run_order <- function(selected_ids, map = TX_STEP_MAP) {
   out
 }
 
-## Step 3 presets. Sex-specific adds Sex Interaction and still runs the main DGE alongside it.
+## Step 2 presets. Sex-specific adds Sex Interaction and still runs the main DGE alongside it.
 TX_PRESETS <- list(
   standard = list(
     label = "Standard biomarker discovery", sex_mode = "pooled",
-    blurb = "DGE and WGCNA to candidates, a consensus panel, a classifier, its external cohort and the card.",
+    blurb = "DGE and WGCNA to candidates. Builds a panel and a classifier, validates it, and fills the card.",
     keys = c("overview", "dge", "wgcna", "candidates", "featureselection", "diagnostic",
              "diagnostic_external", "biomarkercard")
   ),
   sex_differences = list(
     label = "Sex differences in RA", sex_mode = "sex_specific",
-    blurb = "The standard route plus the diagnosis-by-sex interaction model, per-sex candidates and panels, and the cross-tissue check.",
+    blurb = "Everything in Standard, plus a sex-interaction model, per-sex panels, and a cross-tissue check.",
     keys = c("overview", "preprocessing", "dge", "wgcna", "interaction", "candidates",
              "featureselection", "diagnostic", "diagnostic_external", "crosstissue", "biomarkercard")
   ),
@@ -342,21 +401,56 @@ TX_PRESETS <- list(
 )
 
 ## A preset resolved against the current sex design: the closure of its modules, in run order.
-wf_preset_plan <- function(preset, sex_mode = NULL, extra = character(0), map = TX_STEP_MAP, titles = NULL) {
-  p <- TX_PRESETS[[preset]] %||% TX_PRESETS$custom
+## `compare_key` is the map entry sex-specific mode also pulls in alongside "interaction" - "dge" for
+## transcriptomics, "dmp" for methylomics.
+wf_preset_plan <- function(preset, sex_mode = NULL, extra = character(0), map = TX_STEP_MAP,
+                           presets = TX_PRESETS, titles = NULL, compare_key = "dge") {
+  p <- presets[[preset]] %||% presets$custom
   mode <- sex_mode %||% p$sex_mode
   keys <- unique(c(p$keys, extra))
-  if (identical(mode, "sex_specific")) keys <- unique(c(keys, "interaction", "dge"))
+  if (identical(mode, "sex_specific")) keys <- unique(c(keys, "interaction", compare_key))
   cl <- wf_required_closure(keys, map, titles)
   list(preset = preset, sex_mode = mode, keys = wf_run_order(cl$keys, map), added = cl$added)
 }
 
+## Methylomics' own presets, mirroring TX_PRESETS. "standard" spells out DMR and WGCNA explicitly
+## (what Candidate CpGs' live mode hard-requires, MX_STEP_MAP's candidates entry) rather than relying
+## on wf_required_closure alone, for the same reason TX's standard preset does.
+MX_PRESETS <- list(
+  standard = list(
+    label = "Standard biomarker discovery", sex_mode = "pooled",
+    blurb = "DMP, DMR and WGCNA to candidate CpGs. Builds a panel and a classifier, validates it, and fills the card.",
+    keys = c("qc", "dmp", "dmr", "wgcna", "candidates", "featureselection", "diagnostic",
+             "validation", "biomarkercard")
+  ),
+  sex_differences = list(
+    label = "Sex differences in RA", sex_mode = "sex_specific",
+    blurb = "Everything in Standard, plus a sex-interaction model and per-sex CpG panels.",
+    keys = c("qc", "normalization", "dmp", "dmr", "wgcna", "interaction", "candidates",
+             "featureselection", "diagnostic", "validation", "biomarkercard")
+  ),
+  full = list(
+    label = "Full", sex_mode = "pooled",
+    blurb = "Every analysis on this page, in pipeline order.",
+    keys = MX_STEP_MAP_ORDER
+  ),
+  custom = list(
+    label = "Custom", sex_mode = NULL,
+    blurb = "Tick the analyses yourself; anything they need is added for you.",
+    keys = character(0)
+  )
+)
+
 ## The picker's four layers. Only the two with a WF_LAYERS entry can be driven step by step.
+## Cross-Omics and Multi-Omics carry a `hint` because their names alone don't say what tells them
+## apart: one integrates results you've already computed, the other models matched raw data.
 WF_PICK_LAYERS <- list(
   list(id = "transcriptomics", label = "Transcriptomics", icon = "dna"),
   list(id = "methylomics",     label = "Methylomics",     icon = "circle-nodes"),
-  list(id = "crossomics",      label = "Cross-Omics",     icon = "arrows-left-right"),
-  list(id = "multiomics",      label = "Multi-Omics",     icon = "layer-group")
+  list(id = "crossomics",      label = "Cross-Omics",     icon = "arrows-left-right",
+       hint = "Combine DEG/DMP/DMR/MR results you've already run"),
+  list(id = "multiomics",      label = "Multi-Omics",     icon = "layer-group",
+       hint = "Jointly model matched expression + methylation data")
 )
 
 ## Problems the data can have before anything will run, with what to do about each. The text is the
@@ -432,7 +526,7 @@ wf_check_samples <- function(meta, group_col, sex_col, min_per_group = 3L) {
   out
 }
 
-## Step 3 default: a control-like level as the reference when one exists, otherwise the page's own
+## Step 2 default: a control-like level as the reference when one exists, otherwise the page's own
 ## default (first two levels in sorted order).
 wf_default_contrast <- function(values) {
   lv <- sort(unique(as.character(stats::na.omit(values))))
@@ -442,7 +536,7 @@ wf_default_contrast <- function(values) {
   list(ref = ref, comp = setdiff(lv, ref)[1])
 }
 
-## Step 3: is the chosen comparison runnable, and which sex designs does it support?
+## Step 2: is the chosen comparison runnable, and which sex designs does it support?
 wf_check_contrast <- function(meta, col, ref, comp, sex_col, layer, min_per_group = 3L) {
   out <- list(ok = FALSE, problems = character(0), n_ref = 0L, n_comp = 0L,
               strata = NULL, sex_levels = character(0),
@@ -494,7 +588,7 @@ wf_check_contrast <- function(meta, col, ref, comp, sex_col, layer, min_per_grou
   out
 }
 
-## Step 3 -> 4: the existing analysis runs that implement the chosen sex design.
+## Step 2 -> 4: the existing analysis runs that implement the chosen sex design.
 wf_run_plan <- function(layer, mode, sex_col, sex_levels) {
   kind <- if (identical(layer, "transcriptomics")) "dge" else "dmp"
   if (identical(mode, "sex_specific")) {
@@ -590,6 +684,27 @@ wf_counts_text <- function(tbl) {
   paste(sprintf("%s = %s", names(tbl), wf_fmt(as.integer(tbl))), collapse = ", ")
 }
 
+## A lightweight "Custom Analysis Design" card for a layer with no dependency graph or presets
+## (Cross-Omics, Multi-Omics): tick which sub-modules to open, then open them all at once instead of
+## one at a time from the Sub-modules catalogue. Unlike TX_STEP_MAP/MX_STEP_MAP there is no ordering
+## or locking here - these two layers' pages take each other's already-computed tables, not one
+## shared dataset, so there is nothing to sequence.
+wf_design_shell_ui <- function(layer_label, modules, pick_id, apply_id, selected = character(0), purpose = NULL) {
+  ids <- vapply(modules, function(m) m$config$id, character(1))
+  titles <- vapply(modules, function(m) m$config$title, character(1))
+  div(
+    class = "card wf-design-intro",
+    div(class = "card-title", icon("compass-drafting"), " Custom Analysis Design"),
+    ## `purpose` states what this layer is for and how it differs from its sibling tab, since
+    ## Cross-Omics and Multi-Omics are easy to mix up (both sound like "combine the omics").
+    if (!is.null(purpose)) p(class = "empty-note", icon("circle-info"), purpose),
+    p(class = "submodule-desc",
+      sprintf("Tick which %s analyses to open, then Update analyses - each one opens on its own tab with its own Run button, exactly like Add on the Sub-modules catalogue.", layer_label)),
+    checkboxGroupInput(pick_id, NULL, choices = stats::setNames(ids, titles), selected = intersect(selected, ids)),
+    actionButton(apply_id, tagList(icon("check"), " Update analyses"), class = "btn btn-primary btn-sm")
+  )
+}
+
 ## ---------------------------------------------------------------------------------------------------
 ## Server. `nav$open(layer, hid)` opens an existing sub-module tab exactly as its "Add" card would,
 ## `nav$dataset(layer)` opens a layer's Dataset tab.
@@ -615,6 +730,14 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
     if (identical(wf$layer, "transcriptomics")) dataset$meta else methyl_dataset$sample_sheet
   }
   set_msg <- function(kind, text) wf$message <- list(kind = kind, text = text)
+
+  ## Only Transcriptomics and Methylomics have a step map and presets (Cross-Omics/Multi-Omics get
+  ## the plain checklist card instead, see wf_design_shell_ui - built and wired outside this guide).
+  has_design <- function() identical(wf$layer, "transcriptomics") || identical(wf$layer, "methylomics")
+  cur_map <- function() if (identical(wf$layer, "transcriptomics")) TX_STEP_MAP else MX_STEP_MAP
+  cur_presets <- function() if (identical(wf$layer, "transcriptomics")) TX_PRESETS else MX_PRESETS
+  cur_registry <- function() if (identical(wf$layer, "transcriptomics")) TX_MODULES_BY_ID else MX_MODULES_BY_ID
+  cur_compare_key <- function() L()$compare %||% "dge"
 
   ## ---- Small action queue: waits for existing inputs to render, sets them, presses buttons. ----
   ## ensure: re-applies `apply()` until `ok()` holds (covers renderUI inputs that appear late).
@@ -707,20 +830,22 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
     wf$message <- NULL
     lay <- L()
     switch(as.character(n),
-      "1" = if (!is.null(nav$design) && identical(wf$layer, "transcriptomics")) nav$design(wf$layer)
-            else nav$dataset(wf$layer),
-      "2" = if (!is.null(nav$design) && identical(wf$layer, "transcriptomics")) nav$design(wf$layer)
-            else nav$open(wf$layer, lay$qc),
-      "3" = {
+      ## Step 1 always opens the real Dataset tab (not the Custom Analysis Design shell, which has no
+      ## content of its own while the guide is active) - the breadcrumb already treats the Dataset tab
+      ## as step 1 for any page reached outside the guide, so this keeps both in agreement.
+      "1" = nav$dataset(wf$layer),
+      "2" = {
         ## Choose analysis also confirms the comparison and locks the sex design, so the DE/DMP
         ## module is opened in the background here already (its inputs exist as soon as the tab is
         ## inserted) while the guide stays put. The step body links to it for anyone who wants to
         ## change the comparison themselves.
-        if (!is.null(nav$design) && identical(wf$layer, "transcriptomics")) {
+        if (!is.null(nav$design) && has_design()) {
           if (!is.null(nav$mount)) nav$mount(wf$layer, lay$compare)
           nav$design(wf$layer)
         } else open_compare_page(apply_defaults = FALSE)
       },
+      "3" = if (!is.null(nav$design) && has_design()) nav$design(wf$layer)
+            else nav$open(wf$layer, lay$qc),
       "4" = open_run_page(),
       "5" = nav$open(wf$layer, lay$explore[[1]]$id),
       "6" = nav$open(wf$layer, lay$model[[1]]$id),
@@ -892,26 +1017,28 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
     }))
   }
 
-  ## ---- Step 3: which analyses to run (transcriptomics). ----
+  ## ---- Step 2: which analyses to run (transcriptomics and methylomics). ----
   ## Nothing runs here. The preset picks a set of existing sub-modules; wf_required_closure() adds
   ## whatever they cannot run without, and wf_run_order() puts them in dependency order.
   selection_plan <- function() {
     preset <- input$wf_preset %||% "standard"
     extra <- if (identical(preset, "custom")) (input$wf_analyses %||% character(0)) else character(0)
     wf_preset_plan(preset, sex_mode = input$wf_sex_mode %||% wf$sex_mode, extra = extra,
-                   titles = wf_step_titles())
+                   map = cur_map(), presets = cur_presets(), titles = wf_step_titles(map = cur_map(), registry = cur_registry()),
+                   compare_key = cur_compare_key())
   }
 
   preset_picker_ui <- function() {
-    titles <- wf_step_titles()
+    map <- cur_map(); presets <- cur_presets()
+    titles <- wf_step_titles(map = map, registry = cur_registry())
     preset <- isolate(input$wf_preset) %||% wf$preset %||% "standard"
-    catalogue <- Filter(function(e) !e$alias, TX_STEP_MAP)
+    catalogue <- Filter(function(e) !e$alias, map)
     tagList(
       radioButtons(
-        "wf_preset", "Transcriptomics analysis design",
-        choiceNames = lapply(names(TX_PRESETS), function(k) tagList(
-          strong(TX_PRESETS[[k]]$label), tags$span(class = "wf-preset-blurb", TX_PRESETS[[k]]$blurb))),
-        choiceValues = as.list(names(TX_PRESETS)), selected = preset
+        "wf_preset", sprintf("%s analysis design", L()$label),
+        choiceNames = lapply(names(presets), function(k) tagList(
+          strong(presets[[k]]$label), tags$span(class = "wf-preset-blurb", presets[[k]]$blurb))),
+        choiceValues = as.list(names(presets)), selected = preset
       ),
       conditionalPanel(
         condition = "input.wf_preset == 'custom'",
@@ -927,7 +1054,7 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
 
   preset_plan_ui <- function() {
     plan <- selection_plan()
-    titles <- wf_step_titles()
+    titles <- wf_step_titles(map = cur_map(), registry = cur_registry())
     if (!length(plan$keys)) return(wf_note("info", "Tick at least one analysis above."))
     ## One numbered pipeline, starting where the data does - the run order, plain and sequential.
     ## (This used to also print which of the eight wizard steps each row belonged to, but several
@@ -946,17 +1073,20 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
     )
   }
 
-  ## The Custom Analysis Design page. Before setup it is the way in; after setup it is where the
-  ## analyses can be changed without going through the whole guide again.
-  output$wf_design_intro <- renderUI({
-    if (isTRUE(wf$active)) return(NULL)
-    if (!isTRUE(wf$configured)) {
+  ## The Custom Analysis Design page, one per design-capable layer (transcriptomics, methylomics).
+  ## Before setup it is the way in; after setup it is where the analyses can be changed without going
+  ## through the whole guide again. Two separate outputs (see the two renderUI calls below) so each
+  ## layer's own page - and its own action-button ids - never collide with the other's while both stay
+  ## mounted in the DOM at once (one per top-level section).
+  wf_design_card_ui <- function(for_layer, start_id, restart_id, update_id) {
+    if (isTRUE(wf$active) && identical(wf$layer, for_layer)) return(NULL)
+    if (!isTRUE(wf$configured) || !identical(wf$layer, for_layer)) {
       return(div(
         class = "card wf-design-intro",
         div(class = "card-title", icon("compass-drafting"), " Custom Analysis Design"),
         p(class = "submodule-desc",
           "Set the analysis up once here - the dataset, the comparison, the sex design and which analyses to run - and every page below follows it. The sidebar then tracks what has run, what is ready and what is waiting on something else."),
-        actionButton("wf_design_start", tagList(icon("play"), " Set up an analysis"), class = "btn btn-primary")
+        actionButton(start_id, tagList(icon("play"), " Set up an analysis"), class = "btn btn-primary")
       ))
     }
     ct <- wf$contrast
@@ -974,28 +1104,38 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
             unname(WF_SEX_MODES[[wf$sex_mode %||% "pooled"]] %||% "pooled")))
         ),
         p(class = "submodule-desc", "Add an analysis you left out, or drop one. The sidebar tracker follows whatever is chosen here."),
-        if (identical(wf$layer, "transcriptomics")) tagList(preset_picker_ui(), preset_plan_ui()),
+        tagList(preset_picker_ui(), preset_plan_ui()),
         div(
           class = "wf-bar-actions",
-          actionButton("wf_design_restart", tagList(icon("rotate-left"), " Start over"), class = "btn btn-default btn-sm"),
-          actionButton("wf_design_update", tagList(icon("check"), " Update analyses"), class = "btn btn-primary btn-sm")
+          actionButton(restart_id, tagList(icon("rotate-left"), " Start over"), class = "btn btn-default btn-sm"),
+          actionButton(update_id, tagList(icon("check"), " Update analyses"), class = "btn btn-primary btn-sm")
         )
       )
     )
-  })
+  }
+
+  output$wf_design_intro <- renderUI(
+    wf_design_card_ui("transcriptomics", "wf_design_start", "wf_design_restart", "wf_design_update"))
   outputOptions(output, "wf_design_intro", suspendWhenHidden = FALSE)
 
+  output$mx_design_intro <- renderUI(
+    wf_design_card_ui("methylomics", "mx_design_start", "mx_design_restart", "mx_design_update"))
+  outputOptions(output, "mx_design_intro", suspendWhenHidden = FALSE)
+
   ## Re-applies the picker without re-running the guide; new analyses appear in the sidebar at once.
-  observeEvent(input$wf_design_update, {
-    req(wf$configured, identical(wf$layer, "transcriptomics"), !is.null(nav$apply))
+  design_update <- function(for_layer) {
+    req(wf$configured, identical(wf$layer, for_layer), !is.null(nav$apply))
     plan <- selection_plan()
     wf$preset <- plan$preset
     wf$selected <- plan$keys
     nav$apply(wf$layer, plan$keys)
     set_msg("ok", sprintf("Design updated: %d analyses.", length(plan$keys)))
-  }, ignoreInit = TRUE)
+  }
+  observeEvent(input$wf_design_update, design_update("transcriptomics"), ignoreInit = TRUE)
+  observeEvent(input$mx_design_update, design_update("methylomics"), ignoreInit = TRUE)
 
   observeEvent(input$wf_design_restart, show_start_dialog(), ignoreInit = TRUE)
+  observeEvent(input$mx_design_restart, show_start_dialog(), ignoreInit = TRUE)
 
   ## ---- Start: step 1 dialog. ----
   show_start_dialog <- function() {
@@ -1012,7 +1152,10 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
       radioButtons(
         "wf_layer", "Which omics layer?",
         choiceNames = lapply(WF_PICK_LAYERS, function(L) {
-          tagList(icon(L$icon), tags$span(class = "wf-pick-name", L$label))
+          tagList(
+            icon(L$icon), tags$span(class = "wf-pick-name", L$label),
+            if (!is.null(L$hint)) tags$div(class = "wf-pick-sub", L$hint)
+          )
         }),
         choiceValues = lapply(WF_PICK_LAYERS, `[[`, "id"),
         selected = wf$layer %||% "transcriptomics"
@@ -1022,6 +1165,7 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
 
   observeEvent(input$home_start_analysis, show_start_dialog(), ignoreInit = TRUE)
   observeEvent(input$wf_design_start, show_start_dialog(), ignoreInit = TRUE)
+  observeEvent(input$mx_design_start, show_start_dialog(), ignoreInit = TRUE)
 
   observeEvent(input$wf_start_confirm, {
     lay <- as.character(input$wf_layer %||% "transcriptomics")
@@ -1042,20 +1186,11 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
     wf$done <- integer(0); wf$contrast <- NULL; wf$sex_mode <- NULL; wf$plan <- NULL
     wf$run_status <- "idle"; wf$summary <- character(0); wf$complete <- FALSE; wf$dataset_label <- NULL
     wf$configured <- FALSE
-    ## With valid data already loaded, go straight to step 2: opening the Dataset tab in the same flush
-    ## would win over the QC tab (tab-select messages are applied after tab inserts).
-    ## Starting opens the layer and stops there. Nothing is chosen, nothing is marked done and no
-    ## panel is pushed at the user - the design appears only when they open Custom Analysis Design,
-    ## which is where step 4 lives.
-    if (dataset_valid()) {
-      wf$dataset_label <- if (identical(layer, "transcriptomics")) dataset$source else methyl_dataset$source
-      wf$step <- 4L
-      if (identical(layer, "transcriptomics") && !is.null(nav$section)) nav$section(layer)
-      else enter_step(4L)
-    } else {
-      enter_step(1L)
-      load_example()
-    }
+    ## Starting always lands on step 1, the Dataset tab, so the user sees and can confirm what data
+    ## the guide is about to use. If a dataset is already loaded, it is not overwritten - the example
+    ## is only auto-loaded when nothing valid is present yet.
+    enter_step(1L)
+    if (!dataset_valid()) load_example()
   }
 
   dataset_valid <- function() {
@@ -1118,19 +1253,19 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
     )
   }
 
-  ## A dataset loaded outside the guide replaces the guide's data: go back to checking samples.
+  ## A dataset loaded outside the guide replaces the guide's data: go back to choosing the analysis.
   observeEvent(dataset$load_id, {
     if (isTRUE(wf$active) && identical(wf$layer, "transcriptomics") && !isTRUE(wf$loading) && wf$step > 1L) {
       clear_after(1L); wf$contrast <- NULL
       enter_step(2L)
-      set_msg("info", "The loaded dataset changed, so the guide went back to Check samples.")
+      set_msg("info", "The loaded dataset changed, so the guide went back to Choose analysis.")
     }
   }, ignoreInit = TRUE)
   observeEvent(methyl_dataset$source, {
     if (isTRUE(wf$active) && identical(wf$layer, "methylomics") && !isTRUE(wf$loading) && wf$step > 1L) {
       clear_after(1L); wf$contrast <- NULL
       enter_step(2L)
-      set_msg("info", "The loaded dataset changed, so the guide went back to Check samples.")
+      set_msg("info", "The loaded dataset changed, so the guide went back to Choose analysis.")
     }
   }, ignoreInit = TRUE)
 
@@ -1178,12 +1313,9 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
     if (n == 1L) {
       confirm_dataset()
     } else if (n == 2L) {
-      chk <- sample_check()
-      if (!isTRUE(chk$ok)) { set_msg("error", paste(chk$problems, collapse = " ")); return() }
-      complete_step(2L); enter_step(3L)
-    } else if (n == 3L) {
       ## Choose analysis: which analyses to run, the comparison (defaulted from the dataset unless
-      ## changed on the page) and the sex design, locked together in one step.
+      ## changed on the page) and the sex design, locked together in one step. Check samples (next)
+      ## is the review before this actually takes effect.
       if (identical(wf$layer, "methylomics") && is.null(methyl_dataset$beta)) {
         set_msg("error", "This deployment has only the example dataset's sample sheet, not its live methylation matrix, so the DMP analysis cannot run here.")
         return()
@@ -1192,18 +1324,24 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
       if (!isTRUE(cc$ok)) { set_msg("error", paste(cc$problems, collapse = " ")); return() }
       ec <- effective_contrast()
       new <- list(col = ec$col, ref = ec$ref, comp = ec$comp)
-      if (!identical(new, wf$contrast)) { clear_after(3L); wf$sex_mode <- NULL; wf$plan <- NULL }
+      if (!identical(new, wf$contrast)) { clear_after(2L); wf$sex_mode <- NULL; wf$plan <- NULL }
       wf$contrast <- new
 
       mode <- input$wf_sex_mode
       if (is.null(mode) || !isTRUE(cc$modes[[mode]])) { set_msg("error", "Pick one of the available sex analyses first."); return() }
-      if (!identical(mode, wf$sex_mode)) clear_after(3L)
+      if (!identical(mode, wf$sex_mode)) clear_after(2L)
       wf$sex_mode <- mode
 
       meta <- layer_meta()
       wf$plan <- wf_run_plan(wf$layer, mode, wf_sex_col(meta), cc$sex_levels)
+      complete_step(2L); enter_step(3L)
+    } else if (n == 3L) {
+      ## Check samples: the cohort composition for the design just chosen, as a final review before
+      ## it takes effect.
+      chk <- sample_check()
+      if (!isTRUE(chk$ok)) { set_msg("error", paste(chk$problems, collapse = " ")); return() }
       complete_step(3L)
-      if (identical(wf$layer, "transcriptomics") && !is.null(nav$apply)) {
+      if (has_design() && !is.null(nav$apply)) {
         plan <- selection_plan()
         wf$preset <- plan$preset
         wf$selected <- plan$keys
@@ -1291,12 +1429,19 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
     wf_home_tracker_ui(wf$step, wf$done, wf$active)
   })
 
-  output$wf_bar <- renderUI({
-    if (!isTRUE(wf$active)) return(NULL)
-    ## Transcriptomics: the setup box belongs to the Custom Analysis Design page and nowhere else,
-    ## and stays closed once the user closes it until that page is opened again.
-    if (identical(wf$layer, "transcriptomics") &&
-        (isTRUE(wf$bar_hidden) || !identical(input$tx_menu, "Custom Analysis Design"))) return(NULL)
+  ## Shared body for both wf_bar (transcriptomics) and mx_wf_bar (methylomics) - one guide, one
+  ## `wf` state, rendered wherever its own layer's page put a uiOutput for it. `for_layer` stands in
+  ## for every `wf$layer == "transcriptomics"` comparison the body makes about *itself* (which design
+  ## page to redirect to, which menu input to read, which id to open); comparisons the body makes
+  ## about the layer's actual current value stay on wf$layer, since both outputs share it.
+  wf_bar_body_ui <- function(for_layer) {
+    if (!isTRUE(wf$active) || !identical(wf$layer, for_layer)) return(NULL)
+    menu_id <- if (identical(for_layer, "transcriptomics")) "tx_menu" else "mx_menu"
+    ## The setup box belongs to the Custom Analysis Design page for every step except step 1, which
+    ## opens the real Dataset tab instead (so the reference/upload panels are visible while the guide
+    ## still shows what to do), and stays closed once the user closes it until that page reopens.
+    allowed_tab <- if (identical(wf$step, 1L)) "Dataset" else "Custom Analysis Design"
+    if (isTRUE(wf$bar_hidden) || !identical(input[[menu_id]], allowed_tab)) return(NULL)
     n <- wf$step
     s <- WF_STEPS[[n]]
     lay <- L()
@@ -1308,30 +1453,8 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
         if (!is.null(wf$dataset_label)) wf_note("ok", "Loaded: ", wf$dataset_label)
       ),
       "2" = {
-        chk <- sample_check()
-        tagList(
-          p(class = "submodule-desc", sprintf("The %s page below is the existing quality-control page. These counts come from the loaded dataset's sample metadata - see them here before picking an analysis design.", module_title(lay$qc))),
-          wf_note(if (chk$ok) "ok" else "error",
-                  sprintf("%s samples. Groups (%s): %s. Sex (%s): %s.",
-                          wf_fmt(chk$n), chk$group_col %||% "no column", wf_counts_text(chk$group_counts),
-                          chk$sex_col %||% "no column", wf_counts_text(chk$sex_counts))),
-          lapply(chk$problems, function(t) wf_note("error", t)),
-          lapply(chk$notes, function(t) wf_note("info", t)),
-          step_links_ui(list(list(id = lay$qc)))
-        )
-      },
-      "3" = if (identical(wf$layer, "transcriptomics") &&
-                !identical(input$tx_menu, "Custom Analysis Design")) {
-        ## Off the design page the controls would sit on top of every module, so only the way back
-        ## to them is shown here.
-        tagList(
-          p(class = "submodule-desc", "Pick the analyses, the comparison and the sex design on the Custom Analysis Design page."),
-          div(class = "wf-bar-links", tags$button(
-            type = "button", class = "btn btn-primary btn-sm",
-            onclick = "Shiny.setInputValue('tx_nav_go', '__design__', {priority: 'event'})",
-            icon("compass-drafting"), " Open Custom Analysis Design"))
-        )
-      } else {
+        ## The bar only ever renders on the Custom Analysis Design page (the gate above), so this is
+        ## always shown in place - never a "go to the design page" redirect.
         ## The comparison resolves from the dataset's own group column by default (effective_contrast()'s
         ## fallback), so this never has to wait on the DE/DMP page's own inputs to mount before showing
         ## something - it reads whatever is in effect right now and lets you override it on that page.
@@ -1345,8 +1468,8 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
         )
         sel <- intersect(c(isolate(input$wf_sex_mode), wf$sex_mode, "pooled"), avail)[1]
         tagList(
-          if (identical(wf$layer, "transcriptomics")) preset_picker_ui(),
-          p(class = "submodule-desc", sprintf("The comparison below is the dataset's default; change the column, reference group or comparison group yourself on the %s page if you want a different one. Pick the sex design, then press Lock this design to confirm everything - the guide picks nothing for you.", module_title(lay$compare))),
+          if (has_design()) preset_picker_ui(),
+          p(class = "submodule-desc", sprintf("This comparison is the dataset's default. To change it, go to the %s page. Then pick a sex design and press Continue.", module_title(lay$compare))),
           if (!is.null(ec$col)) wf_note(if (cc$ok) "ok" else "error",
             sprintf("Contrast column: %s. Reference: %s (n = %s). Comparison: %s (n = %s).",
                     ec$col, ec$ref %||% "?", wf_fmt(cc$n_ref), ec$comp %||% "?", wf_fmt(cc$n_comp)))
@@ -1365,7 +1488,7 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
                   if (m %in% names(cc$mode_notes)) cc$mode_notes[[m]] else "check the comparison.")))))
             ),
             ## The resulting pipeline, read top to bottom down the right edge.
-            if (identical(wf$layer, "transcriptomics")) div(
+            if (has_design()) div(
               class = "wf-design-aside",
               div(class = "wf-aside-title", "Pipeline"),
               preset_plan_ui()
@@ -1373,19 +1496,33 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
           )
         )
       },
+      "3" = {
+        chk <- sample_check()
+        tagList(
+          p(class = "submodule-desc", sprintf("The %s page below is the existing quality-control page. These counts come from the loaded dataset's sample metadata - see them here as a final check before the design just chosen takes effect. Press Lock this design to confirm.", module_title(lay$qc))),
+          wf_note(if (chk$ok) "ok" else "error",
+                  sprintf("%s samples. Groups (%s): %s. Sex (%s): %s.",
+                          wf_fmt(chk$n), chk$group_col %||% "no column", wf_counts_text(chk$group_counts),
+                          chk$sex_col %||% "no column", wf_counts_text(chk$sex_counts))),
+          lapply(chk$problems, function(t) wf_note("error", t)),
+          lapply(chk$notes, function(t) wf_note("info", t)),
+          step_links_ui(list(list(id = lay$qc)))
+        )
+      },
       "4" = {
         ## Run analysis automates the differential run(s) for the chosen sex design. The other
-        ## analyses picked in Step 3 have their own settings, so the guide opens them rather than
+        ## analyses picked in Step 2 have their own settings, so the guide opens them rather than
         ## pressing their run buttons for you.
-        others <- setdiff(intersect(wf$selected, TX_STEP_MAP_ORDER),
-                          c("dge", "interaction", "diagnostic_external"))
-        others <- Filter(function(k) TX_STEP_MAP[[k]]$step == 4L, others)
+        map <- cur_map()
+        primary_excl <- c(cur_compare_key(), "interaction", "diagnostic_external")
+        others <- setdiff(intersect(wf$selected, names(map)), primary_excl)
+        others <- Filter(function(k) map[[k]]$step == 4L, others)
         tagList(
           p(class = "submodule-desc", "Run analysis presses the page's own run button with these settings, so the results are identical to running it by hand."),
           tags$ul(class = "wf-mode-list", lapply(wf$plan, function(r) tags$li(r$label))),
-          if (identical(wf$layer, "transcriptomics") && length(others)) tagList(
+          if (has_design() && length(others)) tagList(
             p(class = "submodule-desc", "Also chosen for this step - open each one and press its own Run button:"),
-            step_links_ui(lapply(others, function(k) list(id = TX_STEP_MAP[[k]]$id)))
+            step_links_ui(lapply(others, function(k) list(id = map[[k]]$id)))
           ),
           if (length(wf$summary)) div(class = "wf-summary", lapply(wf$summary, function(t) wf_note("ok", t)))
         )
@@ -1446,25 +1583,12 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
           actionLink("wf_exit", tagList(icon("xmark"), " Exit guide"), class = "wf-bar-exit")
         )
       ),
-      ## One progress indicator per page by default: on Transcriptomics the sidebar carries the eight
-      ## step statuses, so the bar keeps the strip folded away behind a summary the user can open
-      ## when they want the whole route at a glance. <details> needs no input id and no round-trip,
-      ## so opening it never re-renders the bar. Methylomics has no step-grouped sidebar yet, so it
-      ## keeps the strip open as before.
-      ## Transcriptomics shows the strip in the page header instead (see tx_settings_banner), so the
-      ## bar does not repeat it. Methylomics has no such header slot yet.
-      if (!identical(wf$layer, "transcriptomics")) wf_bar_steps_ui(n, wf$done),
+      ## Both design-capable layers already show the eight-step strip in their own page header
+      ## (tx_settings_banner / mx_settings_banner), so the bar itself never repeats it.
       ## Anything blocking is stated in red outside the fold - an error the user cannot see is worse
       ## than no error at all.
       blockers,
-      if (identical(wf$layer, "transcriptomics") &&
-          !identical(input$tx_menu, "Custom Analysis Design")) {
-        ## Away from the design page the guide is a controller, not a panel - the explanation is
-        ## there when it is asked for and out of the way otherwise.
-        tags$details(class = "wf-steps-toggle wf-body-toggle",
-                     tags$summary(icon("circle-info"), " What this step is for"),
-                     body)
-      } else body,
+      body,
       if (!is.null(msg)) wf_note(msg$kind, msg$text),
       div(
         class = "wf-bar-actions",
@@ -1474,7 +1598,10 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
         primary
       )
     )
-  })
+  }
+
+  output$wf_bar <- renderUI(wf_bar_body_ui("transcriptomics"))
+  output$mx_wf_bar <- renderUI(wf_bar_body_ui("methylomics"))
 
   invisible(wf)
 }

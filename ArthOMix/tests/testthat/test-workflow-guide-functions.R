@@ -17,9 +17,10 @@ test_that("the tracker has the eight steps the reviewer asked for, in order", {
   ## "Define comparison" is folded into "Choose analysis" - the comparison defaults from the
   ## dataset and the sex design needs it resolved anyway, so locking both together in one step
   ## removes a step that was otherwise just duplicating what Choose analysis already needed.
-  ## Check samples comes before Choose analysis - see the cohort composition before picking a design.
+  ## Check samples comes after Choose analysis - a final review of the cohort for the design just
+  ## locked in, right before it takes effect.
   expect_equal(vapply(WF_STEPS, `[[`, character(1), "label"),
-               c("Choose data", "Check samples", "Choose analysis",
+               c("Choose data", "Choose analysis", "Check samples",
                  "Run analysis", "Explore biomarkers", "Biomarker modeling", "Validate",
                  "Interpret biomarkers"))
   expect_equal(WF_N_STEPS, 8L)
@@ -241,8 +242,8 @@ test_that("TX_STEP_MAP covers the Dataset tab's 15 sub-modules plus the second D
   ## Steps are non-decreasing along TX_STEP_MAP_ORDER, so that order is already pipeline order.
   steps <- vapply(TX_STEP_MAP, `[[`, integer(1), "step")
   expect_false(is.unsorted(steps))
-  expect_equal(sort(unique(unname(steps))), c(2L, 4L, 5L, 6L, 7L, 8L))
-  expect_true(all(steps >= 2L & steps <= 8L))
+  expect_equal(sort(unique(unname(steps))), c(3L, 4L, 5L, 6L, 7L, 8L))
+  expect_true(all(steps >= 3L & steps <= 8L))
 })
 
 test_that("the map encodes the dependencies the modules' own code enforces", {
@@ -283,7 +284,7 @@ test_that("empty session: only the dataset-free and dataset-only modules are rea
                rep("ready", 10))
   expect_equal(unname(s[c("dge", "candidates", "featureselection", "diagnostic",
                           "diagnostic_external", "crosstissue")]), rep("locked", 6))
-  expect_equal(wf_st(st, "dge")$reason, "Needs: a comparison (Step 3).")
+  expect_equal(wf_st(st, "dge")$reason, "Needs: a comparison (Step 2).")
   expect_equal(wf_st(st, "candidates")$reason, "Needs: Differential Expression and WGCNA Co-expression Network.")
   expect_equal(wf_st(st, "diagnostic")$reason, "Needs: Feature Selection or Candidate Gene Identification.")
   expect_equal(wf_st(st, "diagnostic_external")$reason, "Needs: Diagnostic Model.")
@@ -465,8 +466,8 @@ test_that("wf_run_order puts mr/coloc before candidates and feature selection be
 test_that("each preset resolves to a closed, dependency-ordered plan", {
   titles <- wf_test_titles()
   std <- wf_preset_plan("standard", titles = titles)
-  expect_equal(std$keys, c("dge", "wgcna", "candidates", "featureselection", "diagnostic",
-                           "diagnostic_external", "biomarkercard"))
+  expect_equal(std$keys, c("overview", "dge", "wgcna", "candidates", "featureselection",
+                           "diagnostic", "diagnostic_external", "biomarkercard"))
   expect_equal(std$sex_mode, "pooled")
 
   sx <- wf_preset_plan("sex_differences", titles = titles)

@@ -31,17 +31,11 @@ test_that("the guide walks Transcriptomics to a locked design using the existing
   app$set_inputs(wf_layer = "transcriptomics", wf_data_choice = "example", wait_ = FALSE)
   app$click("wf_start_confirm")
 
-  ## Step 2 - Check samples: the cohort composition, shown before any analysis design is picked.
-  txt <- wf_wait_bar(app, "Step 2 of 8")
-  expect_match(txt, "Step 2 of 8", fixed = TRUE)
-  expect_match(txt, "Groups (group):", fixed = TRUE)
-
-  ## Step 3 - Choose analysis: preset picker, the comparison (defaulted from the dataset's own
+  ## Step 2 - Choose analysis: preset picker, the comparison (defaulted from the dataset's own
   ## group column, via effective_contrast()'s fallback - it must not wait on the Differential
   ## Expression page's own inputs to mount before showing something) and the sex design, together.
-  app$click("wf_next")
-  txt <- wf_wait_bar(app, "Step 3 of 8")
-  expect_match(txt, "Step 3 of 8", fixed = TRUE)
+  txt <- wf_wait_bar(app, "Step 2 of 8")
+  expect_match(txt, "Step 2 of 8", fixed = TRUE)
   expect_match(txt, "Transcriptomics analysis design", fixed = TRUE)
   expect_equal(app$get_value(input = "tx_menu"), "Custom Analysis Design")
   txt <- wf_wait_bar(app, "Contrast column: ")
@@ -49,6 +43,14 @@ test_that("the guide walks Transcriptomics to a locked design using the existing
   expect_false(grepl("Waiting for the page's comparison controls", txt, fixed = TRUE))
 
   app$set_inputs(wf_sex_mode = "pooled")
+  app$click("wf_next")
+
+  ## Step 3 - Check samples: the cohort composition, shown as the final review before the design
+  ## just chosen takes effect.
+  txt <- wf_wait_bar(app, "Step 3 of 8")
+  expect_match(txt, "Step 3 of 8", fixed = TRUE)
+  expect_match(txt, "Groups (group):", fixed = TRUE)
+
   app$click("wf_next")
   Sys.sleep(3)
   ## Locking the design hands the rest of the pipeline to the existing sidebar-driven navigation
@@ -73,7 +75,7 @@ test_that("the Transcriptomics page is one step-driven navigation, and tabs foll
   expect_equal(app$get_js("$('.omics-sidebar[data-server-nav] .sidebar-step-header').length"), 8L)
   expect_equal(
     app$get_js("$('.omics-sidebar[data-server-nav] .sidebar-step-name').map(function(){return $(this).text()}).get().join('|')"),
-    paste(c("Choose data", "Check samples", "Choose analysis", "Run analysis",
+    paste(c("Choose data", "Choose analysis", "Check samples", "Run analysis",
             "Explore biomarkers", "Biomarker modeling", "Validate", "Interpret biomarkers"), collapse = "|"))
 
   ## One navigation per level: the horizontal strip is hidden and the guide bar's own dot strip is gone.

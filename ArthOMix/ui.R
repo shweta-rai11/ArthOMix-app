@@ -1251,31 +1251,36 @@ MX_SUBMODULE_GROUP_BLURB <- c(
   "Interpretation" = "Profile a single candidate biomarker in depth."
 )
 
-METHYLOMICS_SIDEBAR_NAV <- list(
-  list(id = "dataset", label = "Dataset", icon = "database", match = "Dataset"),
-  list(id = "submodules", label = "Sub-modules", icon = "layer-group", match = "Sub-modules")
-)
-
 methylomicsUI <- function() {
   fluidRow(
     column(3, div(class = "omics-sidebar-col", omics_sidebar(
-      "methylomics", "Methylomics", METHYLOMICS_SIDEBAR_NAV,
+      "methylomics", "Methylomics", NULL,
       extra_sidebar_content = uiOutput("mx_sidebar_arthochat_hint"),
-      dynamic_nav_output_id = "mx_sidebar_dynamic_nav"
+      dynamic_nav_output_id = "mx_sidebar_dynamic_nav",
+      server_nav = TRUE
     ))),
     column(
       9,
       div(
-        class = "page-header page-header-tight",
+        class = "page-header page-header-tight page-header-crumbed",
         div(class = "page-header-pattern"),
-        h2(icon("circle-nodes"), " Methylomics"),
-        uiOutput("mx_page_subtitle")
+        ## The breadcrumb replaces the bare page title, same as Transcriptomics.
+        uiOutput("mx_page_subtitle"),
+        uiOutput("mx_settings_banner")
       ),
+      ## Mirrors transcriptomics' uiOutput("wf_bar"): the guide's own controls for a Methylomics
+      ## session, placed above the tabset so they stay on screen across every tab it walks through.
+      uiOutput("mx_wf_bar"),
       div(
-        class = "tx-menu-wrap",
+        ## type = "hidden" keeps the tabset working while taking the duplicate horizontal strip off
+        ## the page; the sidebar is the only in-page navigation, same as Transcriptomics.
+        class = "tx-menu-wrap tx-menu-hidden",
         tabsetPanel(
-          id = "mx_menu", type = "tabs",
+          id = "mx_menu", type = "hidden",
           tabPanel("Dataset", br(), mod_methyl_dataset_ui("mx_dataset")),
+          ## Mirrors transcriptomics' "Custom Analysis Design" tab: the entry point into "Start an
+          ## analysis" and, once set up, a revisitable summary with its own preset picker.
+          tabPanel("Custom Analysis Design", br(), uiOutput("mx_design_intro")),
           tabPanel(
             "Sub-modules", br(),
             div(
@@ -1303,6 +1308,8 @@ CX_SUBMODULE_GROUP_BLURB <- c(
 
 CROSSOMICS_SIDEBAR_NAV <- list(
   list(id = "dataset", label = "Dataset", icon = "database", match = "Dataset"),
+  list(id = "design", label = "Custom Analysis Design", icon = "compass-drafting",
+       match = "Custom Analysis Design", extra_class = "sidebar-design-item"),
   list(id = "submodules", label = "Sub-modules", icon = "layer-group", match = "Sub-modules")
 )
 
@@ -1322,10 +1329,15 @@ crossomicsUI <- function() {
         uiOutput("cx_page_subtitle")
       ),
       div(
-        class = "tx-menu-wrap",
+        ## type = "hidden" keeps the tabset working while taking the duplicate horizontal strip off
+        ## the page; the sidebar is the only in-page navigation, same as Transcriptomics/Methylomics.
+        class = "tx-menu-wrap tx-menu-hidden",
         tabsetPanel(
-          id = "cx_menu", type = "tabs",
+          id = "cx_menu", type = "hidden",
           tabPanel("Dataset", br(), mod_cross_dataset_ui("cx_dataset")),
+          ## No dependency graph or presets exist for Cross-Omics yet, so this is a plain checklist
+          ## of its own sub-modules rather than transcriptomics' step-ordered pipeline picker.
+          tabPanel("Custom Analysis Design", br(), uiOutput("cx_design_intro")),
           tabPanel(
             "Sub-modules", br(),
             div(
@@ -1354,6 +1366,8 @@ MULTI_SUBMODULE_GROUP_BLURB <- c(
 
 MULTIOMICS_SIDEBAR_NAV <- list(
   list(id = "dataset", label = "Dataset Workspace", icon = "database", match = "Dataset"),
+  list(id = "design", label = "Custom Analysis Design", icon = "compass-drafting",
+       match = "Custom Analysis Design", extra_class = "sidebar-design-item"),
   list(id = "submodules", label = "Sub-modules", icon = "layer-group", match = "Sub-modules")
 )
 
@@ -1373,10 +1387,15 @@ multiomicsUI <- function() {
         uiOutput("mo_page_subtitle")
       ),
       div(
-        class = "tx-menu-wrap",
+        ## type = "hidden" keeps the tabset working while taking the duplicate horizontal strip off
+        ## the page; the sidebar is the only in-page navigation, same as Transcriptomics/Methylomics.
+        class = "tx-menu-wrap tx-menu-hidden",
         tabsetPanel(
-          id = "mo_menu", type = "tabs",
+          id = "mo_menu", type = "hidden",
           tabPanel("Dataset", br(), mod_multi_dataset_ui("mo_dataset")),
+          ## No dependency graph or presets exist for Multi-Omics yet, so this is a plain checklist
+          ## of its own sub-modules rather than transcriptomics' step-ordered pipeline picker.
+          tabPanel("Custom Analysis Design", br(), uiOutput("mo_design_intro")),
           tabPanel(
             "Sub-modules", br(),
             div(
