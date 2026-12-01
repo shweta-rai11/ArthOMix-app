@@ -1,0 +1,98 @@
+source("reproduce/case_studies/gui_20261008/helpers.R")
+LOGF <- file.path(OUT, "cs23d.log"); unlink(LOGF)
+D <- file.path(APP_DIR, "data/examples")
+EXPR  <- file.path(D, "transcriptomics_upload/probelevel/GSE55457_probe_expression_matrix.csv")
+META  <- file.path(D, "transcriptomics_upload/probelevel/GSE55457_sample_metadata.csv")
+ANNOT <- file.path(D, "transcriptomics_upload/probelevel/GPL96_probe_to_gene_annotation.csv")
+MMAT  <- file.path(D, "methylomics_upload/gse71841_expression_matrix.csv")
+MSHEET<- file.path(D, "methylomics_upload/gse71841_sample_metadata.csv")
+logf("starting app"); app <- start_app("cs23d"); on.exit(try(app$stop(), silent = TRUE), add = TRUE)
+idle(app, 120000); logf("app up")
+
+## ================= CS1: Transcriptomics > Differential Expression, Upload your own data =================
+app$set_inputs(sidebar_tabs = "transcriptomics"); idle(app)
+app$set_inputs(tx_menu = "Sub-modules"); idle(app)
+app$click("sm_toggle_dge"); idle(app, 60000); wait_el(app, "#tx_dge-data_source", 60)
+app$set_inputs(`tx_dge-data_source` = "upload"); idle(app); wait_el(app, "#tx_dge-dge_expr_file", 120); Sys.sleep(2)
+app$upload_file(`tx_dge-dge_expr_file` = EXPR); idle(app, 60000)
+app$upload_file(`tx_dge-dge_meta_file` = META); idle(app, 60000)
+app$upload_file(`tx_dge-dge_annot_file` = ANNOT); idle(app, 60000)
+wait_input(app, "tx_dge-map_sample_id", 60); wait_input(app, "tx_dge-map_annot_symbol", 60)
+Sys.sleep(3); cc <- wait_input(app, "tx_dge-contrast_col", 60); logf("contrast_col default: ", cc)
+if (!identical(cc, "group")) { app$set_inputs(`tx_dge-contrast_col` = "group"); idle(app) }
+Sys.sleep(2); dump_inputs(app, "tx_dge-", "cs1_inputs_before_run")
+save_txt("cs1_upload_panel", txt(app, "#tx_dge-upload_type_warning_ui"))
+shot(app, "cs1_00_upload_setup")
+run_de <- function(tag) {
+  before <- txt(app, "#tx_dge-summary_ui")
+  app$click("tx_dge-run_btn"); idle(app, 180000)
+  d <- Sys.time() + 240; repeat { t <- txt(app, "#tx_dge-summary_ui"); e <- errors_txt(app); if ((nzchar(t) && !identical(t, before) && grepl("genes tested", t)) || nzchar(e) || Sys.time() > d) break; Sys.sleep(2) }
+  Sys.sleep(3); t <- txt(app, "#tx_dge-summary_ui"); e <- errors_txt(app)
+  save_txt(paste0("cs1_", tag, "_summary"), paste0(t, "\n--- shiny errors: ", e)); logf("cs1 ", tag, ": ", gsub("\\s+", " ", substr(t, 1, 300)), " | err: ", e)
+  shot(app, paste0("cs1_", tag))
+}
+run_de("naive")
+app$set_inputs(`tx_dge-covariate_col` = "sex"); idle(app); wait_input(app, "tx_dge-covariate_mode", 30)
+app$set_inputs(`tx_dge-covariate_mode` = "adjust"); idle(app); Sys.sleep(1)
+run_de("sex_adjusted")
+dump_inputs(app, "tx_dge-", "cs1_inputs_sex_adjusted")
+## volcano / table downloads for the adjusted run
+try({ f <- app$get_download("tx_dge-download_dge"); file.copy(f, file.path(OUT, "dl", "cs1_sex_adjusted_table.csv"), overwrite = TRUE) }, silent = TRUE)
+## ================= CS2: Methylomics > Dataset (upload) and Differential Methylation (DMPs) =================
+app$set_inputs(sidebar_tabs = "methylomics"); idle(app)
+app$set_inputs(mx_menu = "Dataset"); idle(app)
+app$set_inputs(`mx_dataset-upload_format` = "matrix", `mx_dataset-array_type` = "450K", `mx_dataset-input_scale` = "beta"); idle(app)
+logf("uploading methylation matrix (216 MB)"); app$upload_file(`mx_dataset-matrix_file` = MMAT); idle(app, 600000); logf("matrix upload done")
+app$upload_file(`mx_dataset-sheet_file` = MSHEET); idle(app, 120000)
+wait_input(app, "mx_dataset-map_id", 120); Sys.sleep(3); dump_inputs(app, "mx_dataset-", "cs2_dataset_inputs")
+save_txt("cs2_upload_preview", txt(app, "#mx_dataset-upload_preview_ui"))
+shot(app, "cs2_00_dataset_upload")
+app$click("mx_dataset-load_btn"); idle(app, 600000)
+lm <- wait_txt(app, "#mx_dataset-load_message", "", 10); d <- Sys.time() + 900; repeat { lm <- txt(app, "#mx_dataset-load_message"); if (nzchar(lm) && !grepl("Loading|Reading", lm)) break; if (Sys.time() > d) break; Sys.sleep(3) }
+save_txt("cs2_load_message", lm); logf("cs2 load message: ", gsub("\\s+", " ", lm))
+save_txt("cs2_cohort_card", txt(app, "#mx_dataset-cohort-cohort_box, [id^='mx_dataset-cohort']"))
+shot(app, "cs2_01_dataset_loaded")
+app$set_inputs(mx_menu = "Sub-modules"); idle(app)
+app$click("mx_sm_toggle_dmp"); idle(app, 60000); wait_el(app, "#mx_dmp-dmp_subtabs", 60)
+## plain DMP tab first
+app$set_inputs(`mx_dmp-dmp_subtabs` = "DMP"); idle(app, 60000); wait_input(app, "mx_dmp-live_group_col", 120); Sys.sleep(3)
+dump_inputs(app, "mx_dmp-live", "cs2_dmp_plain_inputs")
+app$click("mx_dmp-live_run_btn"); idle(app, 900000)
+t <- wait_txt(app, "#mx_dmp-live_results_ui", "CpGs tested", 900, 5); Sys.sleep(5); t <- txt(app, "#mx_dmp-live_results_ui")
+save_txt("cs2_dmp_plain_results", paste0(t, "\n--- shiny errors: ", errors_txt(app))); shot(app, "cs2_02_dmp_plain")
+## SVA tab
+app$set_inputs(`mx_dmp-dmp_subtabs` = "SVA"); idle(app, 60000); wait_input(app, "mx_dmp-svalive_group_col", 120); Sys.sleep(3)
+dump_inputs(app, "mx_dmp-svalive", "cs2_dmp_sva_inputs")
+app$click("mx_dmp-svalive_run_btn"); idle(app, 1800000)
+t <- wait_txt(app, "#mx_dmp-svalive_results_ui", "bacon inflation", 1800, 5); d <- Sys.time() + 300; repeat { t <- txt(app, "#mx_dmp-svalive_results_ui"); if (grepl("Hypermethylated", t) && grepl("CpGs tested", t)) break; if (Sys.time() > d) break; Sys.sleep(3) }; Sys.sleep(8); t <- txt(app, "#mx_dmp-svalive_results_ui")
+save_txt("cs2_dmp_sva_results", paste0(t, "\n--- shiny errors: ", errors_txt(app))); shot(app, "cs2_03_dmp_sva")
+try({ f <- app$get_download("mx_dmp-download_svalive"); file.copy(f, file.path(OUT, "dl", "cs2_sva_table.csv"), overwrite = TRUE) }, silent = TRUE)
+try({ f <- app$get_download("mx_dmp-download_live"); file.copy(f, file.path(OUT, "dl", "cs2_plain_table.csv"), overwrite = TRUE) }, silent = TRUE)
+
+## ================= CS3: Cross-Omics > Expression and Methylation, live session results =================
+app$set_inputs(sidebar_tabs = "crossomics"); idle(app)
+app$set_inputs(cx_menu = "Sub-modules"); idle(app)
+app$click("cx_sm_toggle_integration"); idle(app, 60000); wait_input(app, "cx_integration-cx_source_mode", 60)
+app$set_inputs(`cx_integration-cx_source_mode` = "live"); idle(app); wait_input(app, "cx_integration-live_dge_run", 60); Sys.sleep(2)
+save_txt("cs3_live_source_panel", paste0(txt(app, "#cx_integration-live_source_ui"), "\n--- select html:\n", html(app, "#cx_integration-live_dge_run")))
+combos <- list(list(tag = "adj_mean", run = "run2", agg = "mean"), list(tag = "adj_minfdr", run = "run2", agg = "min_fdr"), list(tag = "naive_mean", run = "run1", agg = "mean"), list(tag = "naive_minfdr", run = "run1", agg = "min_fdr"))
+for (cb in combos) {
+  logf("CS3 combo ", cb$tag, " run=", cb$run, " agg=", cb$agg)
+  if (is.na(cb$run)) { logf("  no run matched - skipping"); next }
+  app$set_inputs(`cx_integration-live_dge_run` = cb$run, wait_ = FALSE); idle(app); Sys.sleep(3); logf("  selector now: ", gsub("\\s+", " ", txt(app, "#cx_integration-live_source_ui"))); app$click("cx_integration-use_live_btn"); idle(app, 120000); Sys.sleep(2)
+  app$set_inputs(`cx_integration-agg_method` = cb$agg, wait_ = FALSE); idle(app); Sys.sleep(1)
+  app$set_inputs(`cx_integration-result_tabs` = "Integration", wait_ = FALSE); idle(app); Sys.sleep(1)
+  before <- txt(app, "#cx_integration-summary_cards")
+  app$click("cx_integration-run_integration"); idle(app, 300000)
+  d <- Sys.time() + 300; repeat { t <- txt(app, "#cx_integration-summary_cards"); if (nzchar(t) && grepl("Integrated genes", t) && !identical(t, before)) break; if (Sys.time() > d) break; Sys.sleep(2) }
+  Sys.sleep(4)
+  out <- paste0("== summary cards\n", txt(app, "#cx_integration-summary_cards"), "\n== status bar\n", txt(app, "#cx_integration-status_bar"),
+                "\n== validation\n", txt(app, "#cx_integration-validation_ui"), "\n== errors\n", errors_txt(app))
+  save_txt(paste0("cs3_", cb$tag), out); logf("  cards: ", gsub("\\s+", " ", txt(app, "#cx_integration-summary_cards")))
+  shot(app, paste0("cs3_", cb$tag, "_integration"))
+  try({ f <- app$get_download("cx_integration-dl_table_csv"); file.copy(f, file.path(OUT, "dl", paste0("cs3_", cb$tag, "_table.csv")), overwrite = TRUE); logf("  table downloaded") }, silent = TRUE)
+  app$set_inputs(`cx_integration-result_tabs` = "Quadrant plot", wait_ = FALSE); idle(app, 60000); Sys.sleep(6)
+  save_txt(paste0("cs3_", cb$tag, "_quadrant_text"), txt(app, "#cx_integration-quadrant_ui"))
+  shot(app, paste0("cs3_", cb$tag, "_quadrant"))
+}
+logf("CS1-3 done (cs23d)"); app$stop()

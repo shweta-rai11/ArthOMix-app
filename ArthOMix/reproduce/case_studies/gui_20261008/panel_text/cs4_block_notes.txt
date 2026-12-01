@@ -1,0 +1,13 @@
+
+  
+   20,815 rows vs. only 37 columns - this looks like Feature x Sample orientation (first column = feature ID, one column per sample). Orientation below has been set accordingly - confirm or change it before validating.
+
+---
+
+---
+
+  
+   The first column's values look like CpG probe or Ensembl IDs, not the column headers - this looks like Feature x Sample orientation (first column = feature ID). Orientation below has been set accordingly - confirm or change it before validating.
+
+---
+

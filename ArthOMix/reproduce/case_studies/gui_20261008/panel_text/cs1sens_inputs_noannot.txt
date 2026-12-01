@@ -1,0 +1,16 @@
+List of 15
+ $ tx_dge-comp_group            : chr "RA"
+ $ tx_dge-contrast_col          : chr "group"
+ $ tx_dge-covariate_col         : chr "(none)"
+ $ tx_dge-data_source           : chr "upload"
+ $ tx_dge-dge_annot_file        : NULL
+ $ tx_dge-dge_declared_data_type: chr "normalized"
+ $ tx_dge-effect_mode           : chr "posthoc"
+ $ tx_dge-extra_covariates      : NULL
+ $ tx_dge-heatmap_n             : int 30
+ $ tx_dge-lfc_cut               : num 0.5
+ $ tx_dge-map_sample_id         : chr "sample"
+ $ tx_dge-method                : chr "limma"
+ $ tx_dge-padj_cut              : num 0.05
+ $ tx_dge-ref_group             : chr "HC"
+ $ tx_dge-run_btn               : 'shinyActionButtonValue' int 0

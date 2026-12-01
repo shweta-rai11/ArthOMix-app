@@ -1,0 +1,177 @@
+
+  
+    
+    Cohort composition
+  
+  
+    CohortFemaleMaleTotal
+  
+    CohortFemaleMaleTotal
+  
+  HC9312RA9312
+
+  
+  
+   
+  Female HC group contains only 9 samples. Sex-stratified estimates may be unstable.
+
+
+  
+   
+  Male HC group contains only 3 samples. Sex-stratified estimates may be unstable.
+
+
+  
+   
+  Female HC group contains only 9 samples. Sex-stratified DEG estimates may be unstable.
+
+
+  
+   
+  Female HC group contains only 9 samples. The interaction estimate may be unstable.
+
+  Pick the strategy you're considering to see whether this dataset supports it. This is context, not a run control - set the sex design for a specific analysis on that analysis's own page, or use "Start an analysis" to be guided through it.
+  
+  Analysis strategy
+  
+    
+      
+        
+        All subjects, sex-adjusted
+      
+    
+    
+      
+        
+        Females only
+      
+    
+    
+      
+        
+        Males only
+      
+    
+    
+      
+        
+        Female vs male RA effects
+      
+    
+    
+      
+        
+        Full disease <U+00D7> sex interaction
+      
+    
+  
+
+  
+  
+   
+  Every group has enough samples.
+
+
+
+    CohortFemaleMaleTotal
+  
+    CohortFemaleMaleTotal
+  
+  HC9312RA9312
+
+
+  
+   
+  Female HC group contains only 9 samples. Sex-stratified estimates may be unstable.
+
+
+  
+   
+  Male HC group contains only 3 samples. Sex-stratified estimates may be unstable.
+
+
+  
+   
+  Female HC group contains only 9 samples. Sex-stratified DEG estimates may be unstable.
+
+
+  
+   
+  Female HC group contains only 9 samples. The interaction estimate may be unstable.
+
+
+  Analysis strategy
+  
+    
+      
+        
+        All subjects, sex-adjusted
+      
+    
+    
+      
+        
+        Females only
+      
+    
+    
+      
+        
+        Males only
+      
+    
+    
+      
+        
+        Female vs male RA effects
+      
+    
+    
+      
+        
+        Full disease <U+00D7> sex interaction
+      
+    
+  
+
+
+  Analysis strategy
+  
+    
+      
+        
+        All subjects, sex-adjusted
+      
+    
+    
+      
+        
+        Females only
+      
+    
+    
+      
+        
+        Males only
+      
+    
+    
+      
+        
+        Female vs male RA effects
+      
+    
+    
+      
+        
+        Full disease <U+00D7> sex interaction
+      
+    
+  
+
+Analysis strategy
+
+  
+   
+  Every group has enough samples.
+

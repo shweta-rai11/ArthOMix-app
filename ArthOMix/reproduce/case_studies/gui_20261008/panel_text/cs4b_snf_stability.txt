@@ -1,0 +1,84 @@
+
+  
+    
+      Cluster stability (default: 20 resamples, 80% subsample)
+    
+    
+      
+        
+          Moderately stable
+          Verdict
+        
+        
+          0.65
+          Mean ARI
+        
+        
+          0.25
+          SD ARI
+        
+        
+          20
+          Successful resamples
+        
+      
+      0.000.250.500.751.0001234Cluster stability across 20 resamplesAdjusted Rand Index (resample vs. full-cohort clustering)Resamples
+      
+        
+          
+          Download plot (PNG)
+        
+      
+      Verdict thresholds: mean ARI >= 0.75 = Stable, >= 0.50 = Moderately stable, else Unstable. This differs from Biomarker Discovery's feature-selection-frequency stability, which uses its own >=80% “Stable” cutoff on a different scale.
+      
+        
+          
+          Download stability metrics (CSV)
+        
+      
+    
+  
+
+
+  
+    
+      Recompute stability with custom settings
+    
+    
+      
+        
+          
+            Number of resamples
+            
+          
+        
+        
+          
+            Subsample fraction
+            0.50.95000.80.50.550.60.650.70.750.80.850.90.95
+          
+        
+        
+          
+            Random seed
+            
+          
+        
+      
+      Recompute stability
+      
+    
+  
+
+
+  
+    
+      Parameter sensitivity (K / Alpha / T / cluster count)
+    
+    
+      Reruns clustering at the low/high end of each parameter and compares to the reference by ARI.
+      Run parameter sensitivity check
+      
+    
+  
+

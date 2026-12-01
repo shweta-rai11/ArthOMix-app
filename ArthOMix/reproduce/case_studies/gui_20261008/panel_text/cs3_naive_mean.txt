@@ -1,0 +1,125 @@
+== summary cards
+
+  
+    22,525
+    Genes analyzed
+  
+  
+    1,051
+    Significant DEGs
+  
+  
+    106
+    Significant DMGs
+  
+  
+    12
+    Integrated genes
+  
+  
+    1
+    Hyper + Down
+  
+  
+    4
+    Hypo + Up
+  
+  
+    7
+    Hyper + Up
+  
+  
+    0
+    Hypo + Down
+  
+
+== status bar
+
+  
+    
+     
+    Transcriptomics
+  
+  
+    
+     
+    Methylomics
+  
+  
+    
+     
+    Gene mapping
+  
+  
+    
+     
+    Sample matching
+     Not available (unpaired)
+  
+  
+    
+     
+    Integration
+  
+
+== validation
+
+  
+   Input data passed all validation checks.
+  Transcriptomics
+  
+    
+      
+       
+      Gene identifier detected (14,295 genes)
+    
+    
+      
+       
+      log2 Fold Change detected
+    
+    
+      
+       
+      Adjusted P value (FDR) detected
+    
+  
+  Methylomics
+  
+    
+      
+       
+      CpG ID detected (365,860 CpG records)
+    
+    
+      
+       
+      Methylation measurement (<ce><94><ce><b2>) detected
+    
+    
+      
+       
+      Gene annotation detected
+    
+  
+  Compatibility
+  
+    
+      
+       
+      Gene identifiers can be matched
+    
+    
+      
+       
+      11,765 transcriptomic genes have methylation annotation
+    
+    
+      
+       
+      Gene ID harmonization: 18401 exact, 2643 alias-resolved, 2001 unmatched, 106 ambiguous
+    
+  
+
+== errors
+

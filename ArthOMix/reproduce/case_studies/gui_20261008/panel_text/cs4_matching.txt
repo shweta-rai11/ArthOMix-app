@@ -1,0 +1,79 @@
+
+  
+    37
+    Dataset 1
+  
+  
+    37
+    Dataset 2
+  
+  
+    37
+    Common across all
+  
+
+
+  
+   Matched-sample integration below will use exactly these 37 samples.
+
+
+Missing-data QC
+
+  Dataset
+  
+    
+Dataset 1Dataset 1
+    {"plugins":["selectize-plugin-a11y"]}
+  
+
+Dataset 1Dataset 2-0.050-0.0250.0000.0250.050Missingness by omics layerMissing (%)
+
+  
+    
+    Download plot (PNG)
+  
+
+
+  
+    
+      Max sample missingness (%)
+      010000500102030405060708090100
+    
+  
+  
+    
+      Max feature missingness (%)
+      010000500102030405060708090100
+    
+  
+
+01020304050Sample-level missingnessSampleMissing (%)
+
+  
+    
+    Download plot (PNG)
+  
+
+-0.050-0.0250.0000.0250.05005000100001500020000Feature-level missingness distributionMissing (%)Features
+
+  
+    
+    Download plot (PNG)
+  
+
+
+  Missing-value handling (applied per dataset before normalization)
+  
+    
+
+
+Leave as-isLeave as-is
+    {"plugins":["selectize-plugin-a11y"]}
+  
+
+
+  Missing-value handling affects downstream results.
+   Nothing is imputed until you pick a method and apply it on the Preprocessing tab.
+
+== same patient notice
+

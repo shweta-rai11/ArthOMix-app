@@ -1,0 +1,4 @@
+
+  
+  Note: this data lacks the usual wide dynamic range of raw sequencing counts (99th percentile <= 100). Double-check "Data type" above if downstream results look off.
+

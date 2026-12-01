@@ -1,0 +1,122 @@
+
+  
+    
+      SNF parameters
+    
+    
+      
+        
+         
+        SNF is available for this dataset (37 matched patients).
+      
+      
+        Scaling
+        
+          
+            
+              
+              Standardize each block (z-score) before building the similarity network
+            
+          
+        
+        SNFtool::standardNormalization(). Disable if already Autoscaled under Data > Preprocessing.
+        
+        Distance / similarity
+        
+          
+          
+            Euclidean distance (square root of SNFtool::dist2)Euclidean distance (square root of SNFtool::dist2)
+            {"plugins":["selectize-plugin-a11y"]}
+          
+        
+        Feeds SNFtool::affinityMatrix() as in the SNFtool documentation - the only distance metric this engine implements.
+        
+        K - Nearest neighbors
+        
+          K
+          
+        
+        Must be smaller than matched patients (37). Feasible range: 3-30.
+        
+          
+            
+              
+              Auto-tune K instead (grid search, scored by fused-network silhouette - slower)
+            
+          
+        
+        
+        Alpha - Affinity scaling
+        
+          Alpha
+          0.30.8000.50.30.350.40.450.50.550.60.650.70.750.8
+        
+        Controls affinity scaling.
+        
+          
+            
+              
+              Auto-tune Alpha instead (grid search - slower)
+            
+          
+        
+        
+        T - Fusion iterations
+        
+          T
+          
+        
+        Number of network-fusion diffusion iterations (commonly 20-50).
+        
+          
+            
+              
+              Auto-converge T instead (stops early once the fused network stabilizes, searched 10-50)
+            
+          
+        
+        
+        Number of clusters
+        
+          Number of clusters
+          
+        
+        
+          
+            
+              
+              Auto-estimate instead (eigengap search, 2-6)
+            
+          
+        
+        
+        Clustering technique
+        
+          
+          
+            
+
+Spectral clustering (SNFtool::spectralClustering)Spectral clustering (SNFtool::spectralClustering)
+            {"plugins":["selectize-plugin-a11y"]}
+          
+        
+        Partitions the same fused network regardless of technique.
+        
+        Reproducibility
+        
+          Random seed
+          
+        
+        
+        
+  Planned run: 
+  Modalities: Dataset 1 + Dataset 2 | Matched patients: 37 | K: 11 | Alpha: 0.5 | T: 20 | Clusters: 2 | Technique: Spectral clustering (SNFtool::spectralClustering) | Seed: 1
+
+        
+          Run SNF Clustering
+        
+        
+      
+    
+  
+

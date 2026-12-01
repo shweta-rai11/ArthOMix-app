@@ -1,0 +1,148 @@
+
+  
+    
+      Dataset Compatibility
+    
+    
+      
+        
+          
+            Dataset 1
+            
+              
+                
+                 
+                Ready
+              
+            
+          
+          
+            Dataset 2
+            
+              
+                
+                 
+                Ready
+              
+            
+          
+          
+            
+              Sample matching
+            
+            
+              
+                
+                 OK
+              
+            
+          
+          
+            
+              Metadata
+            
+            Available
+          
+        
+      
+      Overall status: READY
+    
+  
+
+
+  
+    
+    Cohort composition
+  
+  
+    CohortFemaleMaleTotal
+  
+    CohortFemaleMaleTotal
+  
+  NC14519SSc11718
+
+  
+  
+   
+  Male NC group contains only 5 samples. Sex-stratified estimates may be unstable.
+
+
+  
+   
+  Male NC group contains only 5 samples. Sex-stratified DEG estimates may be unstable.
+
+
+  
+   
+  Male NC group contains only 5 samples. The interaction estimate may be unstable.
+
+  Pick the strategy you're considering to see whether this dataset supports it. This is context, not a run control - set the sex design for a specific analysis on that analysis's own page, or use "Start an analysis" to be guided through it.
+  
+  Analysis strategy
+  
+    
+      
+        
+        All subjects, sex-adjusted
+      
+    
+    
+      
+        
+        Females only
+      
+    
+    
+      
+        
+        Males only
+      
+    
+    
+      
+        
+        Female vs male RA effects
+      
+    
+    
+      
+        
+        Full disease × sex interaction
+      
+    
+  
+
+  
+  
+   
+  Every group has enough samples.
+
+
+
+  
+    
+      Datasets Available
+    
+    
+      
+  
+  
+    
+      
+        
+        Dataset 1
+      
+    
+    
+      
+        
+        Dataset 2
+      
+    
+  
+
+      Use Selected Datasets for Multi-Omics Analysis
+      
+    
+  
+

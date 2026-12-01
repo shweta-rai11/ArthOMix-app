@@ -1,0 +1,55 @@
+List of 31
+ $ mo_biomarker-classes_selected                 : chr [1:2] "NC" "SSc"
+ $ mo_biomarker-data_check_table_cell_clicked    : Named list()
+ $ mo_biomarker-data_check_table_cells_selected  : logi[0 , 0 ] 
+ $ mo_biomarker-data_check_table_columns_selected: NULL
+ $ mo_biomarker-data_check_table_rows_all        : int [1:6] 1 2 3 4 5 6
+ $ mo_biomarker-data_check_table_rows_current    : int [1:6] 1 2 3 4 5 6
+ $ mo_biomarker-data_check_table_rows_selected   : NULL
+ $ mo_biomarker-data_check_table_search          : chr ""
+ $ mo_biomarker-data_check_table_state           :List of 5
+  ..$ start  : int 0
+  ..$ length : int 10
+  ..$ order  : list()
+  ..$ search :List of 4
+  .. ..$ search         : chr ""
+  .. ..$ smart          : logi TRUE
+  .. ..$ regex          : logi FALSE
+  .. ..$ caseInsensitive: logi TRUE
+  ..$ columns:List of 2
+  .. ..$ :List of 2
+  .. .. ..$ visible: logi TRUE
+  .. .. ..$ search :List of 4
+  .. .. .. ..$ search         : chr ""
+  .. .. .. ..$ smart          : logi TRUE
+  .. .. .. ..$ regex          : logi FALSE
+  .. .. .. ..$ caseInsensitive: logi TRUE
+  .. ..$ :List of 2
+  .. .. ..$ visible: logi TRUE
+  .. .. ..$ search :List of 4
+  .. .. .. ..$ search         : chr ""
+  .. .. .. ..$ smart          : logi TRUE
+  .. .. .. ..$ regex          : logi FALSE
+  .. .. .. ..$ caseInsensitive: logi TRUE
+ $ mo_biomarker-data_source                      : chr "active"
+ $ mo_biomarker-design_val                       : num 0.1
+ $ mo_biomarker-distance                         : chr "automatic"
+ $ mo_biomarker-folds                            : int 5
+ $ mo_biomarker-holdout_frac                     : num 0.2
+ $ mo_biomarker-keepx_auto                       : logi FALSE
+ $ mo_biomarker-keepx_m                          : chr "20,10"
+ $ mo_biomarker-keepx_t                          : chr "20,10"
+ $ mo_biomarker-max_features_m                   : int 5000
+ $ mo_biomarker-max_features_t                   : int 5000
+ $ mo_biomarker-methyl_block                     : chr "Dataset 2"
+ $ mo_biomarker-ncomp                            : int 3
+ $ mo_biomarker-ncomp_auto                       : logi TRUE
+ $ mo_biomarker-nrepeat                          : int 5
+ $ mo_biomarker-outcome_col                      : chr "group"
+ $ mo_biomarker-preloaded_cell                   : chr "female_Adalimumab"
+ $ mo_biomarker-run_btn                          : 'shinyActionButtonValue' int 0
+ $ mo_biomarker-scale_blocks                     : logi TRUE
+ $ mo_biomarker-seed                             : int 1
+ $ mo_biomarker-tabs                             : chr "Model"
+ $ mo_biomarker-transcript_block                 : chr "Dataset 1"
+ $ mo_biomarker-validation_method                : chr "mfold"

@@ -1,0 +1,372 @@
+module,sub_module,control,input_id,label,default
+Transcriptomics,Overview and Datasets,slider,mad_k,Outlier sensitivity (MADs from the cohort median),3
+Transcriptomics,Overview and Datasets,checkbox,norm_show_ellipse,Show group confidence ellipses,TRUE
+Transcriptomics,Overview and Datasets,checkbox,norm_show_labels,Label points with sample ID,FALSE
+Transcriptomics,Preprocessing and Batch Correction,checkbox,collapse_probes,My selected data is at probe level - collapse to one row per gene before merging,FALSE
+Transcriptomics,Preprocessing and Batch Correction,checkbox,show_ellipse,Show group confidence ellipses,TRUE
+Transcriptomics,Preprocessing and Batch Correction,checkbox,show_labels,Label points with sample ID,FALSE
+Transcriptomics,Preprocessing and Batch Correction,slider,min_pct,Drop genes below this percentile of mean expression,0
+Transcriptomics,Preprocessing and Batch Correction,checkbox,skip_combat,Skip batch correction (normalise only),FALSE
+Transcriptomics,Preprocessing and Batch Correction,checkbox,show_advanced,"strong(""Show advanced batch-correction options"")",FALSE
+Transcriptomics,Preprocessing and Batch Correction,checkbox,combat_mean_only,Adjust batch mean only (skip variance adjustment),FALSE
+Transcriptomics,Preprocessing and Batch Correction,numeric,sva_n_sv,Number of surrogate variables (0 = auto-estimate),0
+Transcriptomics,Preprocessing and Batch Correction,checkbox,exclude_outliers,Exclude samples flagged as QC outliers before correcting (uses the outlier sensitivity below),FALSE
+Transcriptomics,Preprocessing and Batch Correction,slider,variance_pct,Also drop genes below this percentile of variance,0
+Transcriptomics,Preprocessing and Batch Correction,slider,mad_k,Outlier sensitivity (MADs from the cohort median),3
+Transcriptomics,Preprocessing and Batch Correction,checkbox,confound_override,I understand batch and the group column appear confounded and want to proceed anyway.,FALSE
+Transcriptomics,Preprocessing and Batch Correction,numeric,meta_min_n,Minimum samples per group within a study,3
+Transcriptomics,Differential Expression,numeric,padj_cut,Adjusted p-value cutoff,0.05
+Transcriptomics,Differential Expression,numeric,lfc_cut,Absolute log2 fold-change cutoff,0.5
+Transcriptomics,Differential Expression,numeric,heatmap_n,Top significant genes to show,30
+Transcriptomics,WGCNA Co-expression Network,numeric,n_genes_median,Highest-median-expression genes to use,5000
+Transcriptomics,WGCNA Co-expression Network,numeric,n_genes,Most variable genes to use,2000
+Transcriptomics,WGCNA Co-expression Network,slider,var_pct,Keep genes at or above this variance percentile,75
+Transcriptomics,WGCNA Co-expression Network,slider,mad_pct,Keep genes at or above this MAD percentile,75
+Transcriptomics,WGCNA Co-expression Network,numeric,mean_cutoff,Minimum mean expression,0
+Transcriptomics,WGCNA Co-expression Network,checkbox,remove_outliers,Remove outlier samples,FALSE
+Transcriptomics,WGCNA Co-expression Network,slider,r_sq_cutoff,"HTML(""Target scale-free fit (R<sup>2</sup>)"")",0.9
+Transcriptomics,WGCNA Co-expression Network,numeric,manual_power,Power value,12
+Transcriptomics,WGCNA Co-expression Network,numeric,net_seed,Random seed,1234
+Transcriptomics,WGCNA Co-expression Network,numeric,min_module_size,Minimum module size,30
+Transcriptomics,WGCNA Co-expression Network,slider,deep_split,"Deep split (0 = coarse, 4 = fine)",2
+Transcriptomics,WGCNA Co-expression Network,slider,merge_cut_height,Merge cut height,0.25
+Transcriptomics,WGCNA Co-expression Network,numeric,tom_n_select,Genes to sample for this plot,400
+Transcriptomics,WGCNA Co-expression Network,slider,kme_thr,Minimum |kME|,0.8
+Transcriptomics,WGCNA Co-expression Network,slider,gs_thr,Minimum |GS|,0.2
+Transcriptomics,WGCNA Co-expression Network,slider,cyto_threshold,Minimum edge weight to include,0.02
+Transcriptomics,WGCNA Co-expression Network,slider,enrich_qcut,Q-value cutoff,0.05
+Transcriptomics,Candidate Gene Identification,checkbox,require_mr,"sprintf(""Require Mendelian Randomization support (p < %.2f) - %d of %d candidates qualify",FALSE
+Transcriptomics,Candidate Gene Identification,checkbox,require_coloc,"sprintf(""Require Colocalization support (PP.H4 ≥ %.1f) - %d of %d candidates qualify",FALSE
+Transcriptomics,Mendelian Randomization,checkbox,do_clump,LD-clump exposure SNPs before harmonising (needs network access),FALSE
+Transcriptomics,Mendelian Randomization,numeric,alpha_cut,Significance threshold (α) for flagging results,0.05
+Transcriptomics,Mendelian Randomization,checkbox,include_mode,"Also compute weighted-mode (exploratory, ≥3 instruments)",FALSE
+Transcriptomics,Mendelian Randomization,checkbox,run_presso,Also run MR-PRESSO outlier test (≥4 instruments),FALSE
+Transcriptomics,Colocalization,slider,case_frac,Assumed case fraction in the GWAS,0.33
+Transcriptomics,Colocalization,numeric,p1,p1 (eQTL only),1e-4
+Transcriptomics,Colocalization,numeric,p2,p2 (GWAS only),1e-4
+Transcriptomics,Colocalization,numeric,p12,p12 (both),1e-5
+Transcriptomics,Feature Selection,numeric,n_genes,Number of most variable genes (per sex),50
+Transcriptomics,Feature Selection,numeric,class_weight_ratio,Weight ratio (comparison : reference),1
+Transcriptomics,Feature Selection,checkbox,fs_holdout_enabled,Reserve a held-out set before selection (recommended),TRUE
+Transcriptomics,Feature Selection,numeric,fs_holdout_frac,Held-out fraction,0.3
+Transcriptomics,Feature Selection,numeric,fs_holdout_seed,Split seed,1234
+Transcriptomics,Feature Selection,checkbox,mhc_exclude,Exclude MHC region (chr6:25-34Mb) - sensitivity panel,FALSE
+Transcriptomics,Feature Selection,numeric,lasso_cv_folds,Cross-validation folds,10
+Transcriptomics,Feature Selection,slider,lasso_alpha,"Alpha (1 = LASSO, 0 = ridge)",1
+Transcriptomics,Feature Selection,numeric,rf_cv_folds,Cross-validation folds,10
+Transcriptomics,Feature Selection,numeric,rf_ntree,Number of trees,1000
+Transcriptomics,Feature Selection,numeric,rf_mtry_manual,mtry value,5
+Transcriptomics,Feature Selection,numeric,rf_top_n,N genes to keep,10
+Transcriptomics,Feature Selection,checkbox,rf_maxnodes_unlimited,"Unlimited tree depth (maxnodes, default)",TRUE
+Transcriptomics,Feature Selection,numeric,rf_maxnodes,Max terminal nodes per tree,20
+Transcriptomics,Feature Selection,numeric,svm_cv_folds,Cross-validation folds,10
+Transcriptomics,Feature Selection,numeric,svm_cost_manual,Cost value,1
+Transcriptomics,Feature Selection,numeric,svm_manual_k,k (top-ranked genes to keep),10
+Transcriptomics,Diagnostic Model,checkbox,ext_match_sex,"Restrict the external samples to the panel's sex (Female / Male panels only, when the cohort has a sex column)",TRUE
+Transcriptomics,Diagnostic Model,numeric,ext_hub_auc_thr,Hub gene rule: AUC ≥,0.85
+Transcriptomics,Diagnostic Model,numeric,ext_hub_p_thr,and P <,0.05
+Transcriptomics,Diagnostic Model,slider,test_frac_pct,Train : Test ratio (default 70:30),30
+Transcriptomics,Diagnostic Model,numeric,class_weight_ratio,Weight ratio (comparison : reference),1
+Transcriptomics,Diagnostic Model,numeric,lr_cv_folds,Cross-validation folds,5
+Transcriptomics,Diagnostic Model,numeric,enet_cv_folds,Cross-validation folds,5
+Transcriptomics,Diagnostic Model,numeric,rf_cv_folds,Cross-validation folds,5
+Transcriptomics,Diagnostic Model,numeric,rf_ntree,Number of trees,1000
+Transcriptomics,Diagnostic Model,numeric,rf_mtry_manual,mtry value,5
+Transcriptomics,Diagnostic Model,checkbox,rf_maxnodes_unlimited,"Unlimited tree depth (maxnodes, default)",TRUE
+Transcriptomics,Diagnostic Model,numeric,rf_maxnodes,Max terminal nodes per tree,20
+Transcriptomics,Diagnostic Model,numeric,svm_cv_folds,Cross-validation folds,5
+Transcriptomics,Diagnostic Model,numeric,svm_cost_manual,Cost value,1
+Transcriptomics,Diagnostic Model,numeric,svm_gamma_manual,Gamma value,1
+Transcriptomics,Sex Interaction Analysis,numeric,padj_cut,Adjusted p-value cutoff,0.05
+Transcriptomics,Cross-Tissue Replication,numeric,sig_cutoff,Significance threshold (BH-adjusted P),0.05
+Transcriptomics,Cross-Tissue Replication,numeric,cv_folds,Outer folds,10
+Transcriptomics,Cross-Tissue Replication,numeric,rf_mtry_manual,mtry value,5
+Transcriptomics,Cross-Tissue Replication,numeric,svm_cost_manual,Cost value,1
+Transcriptomics,Cross-Ancestry MR Replication,slider,p_eur,"European cohort concordance (Stahl et al. - overlaps Okada 2014 discovery, not independent)",0.05
+Transcriptomics,Cross-Ancestry MR Replication,slider,p_eas,East Asian transfer (BioBank Japan),0.05
+Transcriptomics,Functional Enrichment,numeric,qval_cut,Q-value cutoff,0.05
+Transcriptomics,Biomarker Card,numeric,string_cutoff,"Confidence cutoff (required_score, 0-1000)",400
+Transcriptomics,Biomarker Card,numeric,string_topn,Max partners,10
+Transcriptomics,Biomarker Card,numeric,ot_topn,Number of diseases to show,8
+Transcriptomics,Biomarker Card,numeric,dgidb_topn,Max drug interactions,12
+Transcriptomics,Biomarker Card,numeric,literature_topn,Max results,12
+Methylomics,Quality Control,numeric,call_rate_min,Minimum sample call rate,0.95
+Methylomics,Quality Control,numeric,sample_detp_thresh,Detection failure threshold (per-probe p-value),0.01
+Methylomics,Quality Control,checkbox,f_failed_probe_pct,Maximum failed-probe percentage,FALSE
+Methylomics,Quality Control,numeric,failed_probe_pct_max,Max failed probes per sample (%),5
+Methylomics,Quality Control,checkbox,f_min_intensity,Minimum signal intensity,FALSE
+Methylomics,Quality Control,numeric,min_intensity_thresh,Minimum median log2 intensity,10
+Methylomics,Quality Control,numeric,detp_thresh,Detection p-value threshold,0.01
+Methylomics,Quality Control,numeric,beadcount_thresh,Minimum bead count,3
+Methylomics,Quality Control,checkbox,f_missing,Remove probes with missing values,TRUE
+Methylomics,Quality Control,numeric,missing_max,Max missing fraction allowed per probe,0
+Methylomics,Quality Control,checkbox,f_snp,Remove SNP-overlapping probes,TRUE
+Methylomics,Quality Control,checkbox,f_noncpg,Remove non-CpG (CpH) probes,TRUE
+Methylomics,Quality Control,checkbox,f_crossreactive,Remove cross-reactive probes (uploaded list),FALSE
+Methylomics,Quality Control,checkbox,f_maf,Minor allele frequency (MAF) filter (uploaded list),FALSE
+Methylomics,Quality Control,numeric,maf_max,Maximum allowed MAF,0.05
+Methylomics,Quality Control,checkbox,f_variance,Variance filter,FALSE
+Methylomics,Quality Control,numeric,variance_min,Minimum variance,0
+Methylomics,Quality Control,checkbox,f_sd,Standard deviation filter (low-variance CpGs),FALSE
+Methylomics,Quality Control,numeric,sd_min,Minimum standard deviation,0
+Methylomics,Quality Control,checkbox,f_meanrange,Mean value range filter,FALSE
+Methylomics,Quality Control,numeric,ruvm_k,Unwanted-variation factors (k),1
+Methylomics,Quality Control,checkbox,meth_confound_override,I understand batch and the phenotype column appear confounded and want to proceed anyway.,FALSE
+Methylomics,Quality Control,numeric,pca_sd,PCA distance threshold (SD),3
+Methylomics,Quality Control,numeric,hclust_height_frac,Hierarchical-clustering singleton height fraction,0.5
+Methylomics,Quality Control,numeric,corr_k,Correlation MAD multiplier (k),3
+Methylomics,Quality Control,numeric,mahal_alpha,Mahalanobis distance alpha,0.01
+Methylomics,Normalization,checkbox,f_probe_missing,Probe missingness threshold,FALSE
+Methylomics,Normalization,numeric,probe_missing_max,Max missing fraction per probe,0.05
+Methylomics,Normalization,checkbox,f_sample_missing,Sample missingness threshold,FALSE
+Methylomics,Normalization,numeric,sample_missing_max,Max missing fraction per sample,0.1
+Methylomics,Normalization,checkbox,f_sample_detrate,Minimum sample detection rate,FALSE
+Methylomics,Normalization,numeric,detp_thresh,Detection p-value threshold,0.01
+Methylomics,Normalization,numeric,min_det_rate,Min sample detection rate (%),95
+Methylomics,Normalization,checkbox,f_snp,Remove SNP-overlapping probes,FALSE
+Methylomics,Normalization,checkbox,f_crossreactive,Remove cross-reactive probes (uploaded list),FALSE
+Methylomics,Normalization,checkbox,f_sexchr,Remove sex-chromosome (chrX/chrY) probes,FALSE
+Methylomics,Normalization,checkbox,f_chr,Exclude specific chromosome(s),FALSE
+Methylomics,Normalization,checkbox,f_island,Filter by CpG island relation,FALSE
+Methylomics,Normalization,checkbox,f_generegion,Filter by gene region,FALSE
+Methylomics,Normalization,numeric,noob_offset,Background offset,15
+Methylomics,Normalization,numeric,funnorm_npcs,Number of control-probe PCs,2
+Methylomics,Normalization,numeric,bmiq_nfit,Probes used per type (nfit),50000
+Methylomics,Normalization,numeric,bmiq_nl,Number of states/components (nL),3
+Methylomics,Normalization,numeric,bmiq_tol,Convergence tolerance,0.001
+Methylomics,Cell-Type Deconvolution,numeric,ct_qc_missing_cpg_custom,NULL,0.05
+Methylomics,Cell-Type Deconvolution,numeric,ct_qc_missing_sample_custom,NULL,0.1
+Methylomics,Cell-Type Deconvolution,checkbox,ct_qc_beta_range,Validate beta-value range (0-1),TRUE
+Methylomics,Cell-Type Deconvolution,checkbox,ct_qc_snp,Remove SNP-associated CpGs,FALSE
+Methylomics,Cell-Type Deconvolution,checkbox,ct_qc_crossreactive,Remove cross-reactive probes,FALSE
+Methylomics,Cell-Type Deconvolution,numeric,ct_fs_topn_custom,Custom count,200
+Methylomics,Cell-Type Deconvolution,numeric,ct_adv_maxit,Max iterations,50
+Methylomics,Cell-Type Deconvolution,numeric,ct_adv_seed,Random seed,1234
+Methylomics,Cell-Type Deconvolution,numeric,ct_adv_nu1,NULL,0.25
+Methylomics,Cell-Type Deconvolution,numeric,ct_adv_nu2,NULL,0.5
+Methylomics,Cell-Type Deconvolution,numeric,ct_adv_nu3,NULL,0.75
+Methylomics,Cell-Type Deconvolution,checkbox,ct_qc_detp,Apply detection p-value filtering,FALSE
+Methylomics,Cell-Type Deconvolution,checkbox,ct_heat_cluster_rows,Cluster cell types,TRUE
+Methylomics,Cell-Type Deconvolution,checkbox,ct_heat_cluster_cols,Cluster samples,TRUE
+Methylomics,Cell-Type Deconvolution,checkbox,ct_heat_normalize,Row-normalize,FALSE
+Methylomics,Cell-Type Deconvolution,checkbox,ct_ord_labels,Show sample labels,FALSE
+Methylomics,Differential Methylation (DMPs),numeric,svalive_fdr,Adjusted p-value (FDR) threshold,0.05
+Methylomics,Differential Methylation (DMPs),numeric,svalive_dbeta,Absolute Δβ threshold,0
+Methylomics,Differential Methylation (DMPs),numeric,svalive_min_valid_pct,Minimum valid (non-missing) sample %,80
+Methylomics,Differential Methylation (DMPs),numeric,svalive_min_variance,Minimum methylation variance (optional),0
+Methylomics,Differential Methylation (DMPs),checkbox,svalive_snp_filter,Remove SNP-associated probes (manifest Probe_rs/CpG_rs/SBE_rs),FALSE
+Methylomics,Differential Methylation (DMPs),numeric,sva_fdr,FDR threshold,0.05
+Methylomics,Differential Methylation (DMPs),numeric,sva_dbeta,Min |Δβ|,0
+Methylomics,Differential Methylation (DMPs),numeric,live_fdr,Adjusted p-value (FDR) threshold,0.05
+Methylomics,Differential Methylation (DMPs),numeric,live_dbeta,Absolute Δβ threshold,0
+Methylomics,Differential Methylation (DMPs),numeric,live_min_valid_pct,Minimum valid (non-missing) sample %,80
+Methylomics,Differential Methylation (DMPs),numeric,live_min_variance,Minimum methylation variance (optional),0
+Methylomics,Differential Methylation (DMPs),checkbox,live_snp_filter,Remove SNP-associated probes (manifest Probe_rs/CpG_rs/SBE_rs),FALSE
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_fdr,Region-level FDR threshold,0.05
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_seed_p,"CpG seeding p-value (bacon-corrected, seeds candidate regions)",0.05
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_dbeta,Minimum absolute mean Δβ,0.05
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_mincpgs,Minimum CpGs per region,3
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_minwidth,"Minimum region size (bp, 0 = no limit)",0
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_maxwidth,"Maximum region size (bp, 0 = no limit)",0
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_min_valid_pct,Minimum valid (non-missing) sample %,80
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_min_variance,Minimum methylation variance (optional),0
+Methylomics,Differentially Methylated Regions (DMRs),checkbox,svalive_snp_filter,Remove SNP-associated probes (manifest Probe_rs/CpG_rs/SBE_rs),FALSE
+Methylomics,Differentially Methylated Regions (DMRs),checkbox,svalive_show_advanced,Show advanced DMR settings,FALSE
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_lambda,"Kernel bandwidth / max CpG gap (lambda, nt)",1000
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_c,Bandwidth scaling factor (C),2
+Methylomics,Differentially Methylated Regions (DMRs),checkbox,svalive_pcutoff_manual,Override candidate-region kernel-smoothed FDR cutoff (not recommended),FALSE
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_pcutoff,Candidate-region cutoff,0.05
+Methylomics,Differentially Methylated Regions (DMRs),numeric,d_fdr,Region-level FDR threshold,0.05
+Methylomics,Differentially Methylated Regions (DMRs),numeric,d_dbeta,Minimum absolute mean Δβ,0
+Methylomics,Differentially Methylated Regions (DMRs),numeric,d_mincpgs,Minimum CpGs per region,3
+Methylomics,Differentially Methylated Regions (DMRs),numeric,d_minwidth,"Minimum region size (bp, 0 = no limit)",0
+Methylomics,Differentially Methylated Regions (DMRs),numeric,d_maxwidth,"Maximum region size (bp, 0 = no limit)",0
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_fdr,Region-level FDR threshold,0.05
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_seed_p,"CpG seeding p-value (raw, seeds candidate regions)",0.05
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_dbeta,Minimum absolute mean Δβ,0.05
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_mincpgs,Minimum CpGs per region,3
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_minwidth,"Minimum region size (bp, 0 = no limit)",0
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_maxwidth,"Maximum region size (bp, 0 = no limit)",0
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_min_valid_pct,Minimum valid (non-missing) sample %,80
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_min_variance,Minimum methylation variance (optional),0
+Methylomics,Differentially Methylated Regions (DMRs),checkbox,live_snp_filter,Remove SNP-associated probes (manifest Probe_rs/CpG_rs/SBE_rs),FALSE
+Methylomics,Differentially Methylated Regions (DMRs),checkbox,live_show_advanced,Show advanced DMR settings,FALSE
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_lambda,"Kernel bandwidth / max CpG gap (lambda, nt)",1000
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_c,Bandwidth scaling factor (C),2
+Methylomics,Differentially Methylated Regions (DMRs),checkbox,live_pcutoff_manual,Override candidate-region kernel-smoothed FDR cutoff (not recommended),FALSE
+Methylomics,Differentially Methylated Regions (DMRs),numeric,live_pcutoff,Candidate-region cutoff,0.05
+Methylomics,Sex Interaction Analysis,numeric,padj_cut,Adjusted p-value cutoff,0.05
+Methylomics,WGCNA (Co-Methylation Network),numeric,max_probe_missing,Max missingness per CpG (%),5
+Methylomics,WGCNA (Co-Methylation Network),checkbox,force_transpose,Matrix looks transposed - transpose before use,FALSE
+Methylomics,WGCNA (Co-Methylation Network),numeric,r_sq_cutoff,Target scale-free R² cutoff,0.85
+Methylomics,WGCNA (Co-Methylation Network),numeric,manual_power,Manual power,6
+Methylomics,WGCNA (Co-Methylation Network),numeric,power_min,Minimum power,1
+Methylomics,WGCNA (Co-Methylation Network),numeric,power_max,Maximum power,20
+Methylomics,WGCNA (Co-Methylation Network),numeric,power_step,Step,1
+Methylomics,WGCNA (Co-Methylation Network),numeric,max_block_size,Maximum block size,5000
+Methylomics,WGCNA (Co-Methylation Network),numeric,merge_cut_height,Merge cut height,0.25
+Methylomics,WGCNA (Co-Methylation Network),checkbox,pam_stage,Use PAM refinement (pamStage),TRUE
+Methylomics,WGCNA (Co-Methylation Network),checkbox,pam_respects_dendro,PAM respects dendrogram,TRUE
+Methylomics,WGCNA (Co-Methylation Network),numeric,reassign_threshold,Module reassignment threshold,1e-6
+Methylomics,WGCNA (Co-Methylation Network),numeric,min_kme_to_stay,Minimum KME to stay,0.3
+Methylomics,WGCNA (Co-Methylation Network),numeric,min_core_kme,Minimum core KME,0.5
+Methylomics,WGCNA (Co-Methylation Network),numeric,net_seed,Random seed,1234
+Methylomics,WGCNA (Co-Methylation Network),numeric,mt_sig_thr,Significance threshold (FDR),0.05
+Methylomics,WGCNA (Co-Methylation Network),numeric,hub_kme_thr,Minimum |kME| (module membership),0.7
+Methylomics,WGCNA (Co-Methylation Network),numeric,hub_top_n_custom,NULL,20
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,f_module_minsize,Module size threshold (min CpGs),0
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,f_module_min_kme,Minimum |module membership (kME)|,0
+Methylomics,Candidate CpGs (Module-DMR Overlap),checkbox,f_exclude_grey,Exclude the grey (unassigned) module,TRUE
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,f_dmr_fdr,Maximum DMR FDR / adjusted p-value,0.05
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,f_dmr_p,Maximum DMR raw p-value,1
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,f_dmr_dbeta,Minimum absolute DMR Delta-Beta,0
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,f_dmr_mincpgs,Minimum CpGs per DMR,0
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,f_flank_bp,Flanking distance (bp),0
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,c4_dmr_fdr,DMR FDR <=,1
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,c4_cpg_fdr,CpG FDR <=,1
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,c4_min_dbeta,Min |Delta-Beta| (CpG),0
+Methylomics,Candidate CpGs (Module-DMR Overlap),numeric,c4_min_dmr_dbeta,Min |Delta-Beta| (DMR),0
+Methylomics,ML Feature Selection,checkbox,fs_holdout_enabled,Reserve a held-out set before selection (recommended),TRUE
+Methylomics,ML Feature Selection,numeric,fs_holdout_frac,Held-out fraction,0.3
+Methylomics,ML Feature Selection,numeric,fs_holdout_seed,Split seed,1234
+Methylomics,ML Feature Selection,numeric,fs_max_na_probe,Max missingness per CpG (%),5
+Methylomics,ML Feature Selection,numeric,fs_max_na_sample,Max missingness per sample (%),20
+Methylomics,ML Feature Selection,checkbox,fs_impute,Impute remaining missing values,TRUE
+Methylomics,ML Feature Selection,numeric,fs_var_min,Minimum threshold,0
+Methylomics,ML Feature Selection,numeric,fs_max_probes_custom,NULL,5000
+Methylomics,ML Feature Selection,checkbox,fs_filter_snp,Remove SNP-associated probes,FALSE
+Methylomics,ML Feature Selection,checkbox,fs_filter_sexchr,Remove sex-chromosome probes,FALSE
+Methylomics,ML Feature Selection,checkbox,fs_filter_crossreactive,Apply uploaded cross-reactive exclusion list,FALSE
+Methylomics,ML Feature Selection,checkbox,fs_filter_maf,Apply uploaded MAF filter,FALSE
+Methylomics,ML Feature Selection,numeric,fs_max_maf,Max MAF,0.05
+Methylomics,ML Feature Selection,numeric,uni_threshold,Threshold,0.05
+Methylomics,ML Feature Selection,numeric,uni_top_n,Top N,100
+Methylomics,ML Feature Selection,numeric,uni_dbeta_min,Minimum |Delta-Beta| (categorical methods only),0
+Methylomics,ML Feature Selection,slider,reg_alpha,"Alpha (1 = LASSO, 0 = Ridge, in-between = Elastic Net)",1
+Methylomics,ML Feature Selection,numeric,reg_nfolds,Cross-validation folds,10
+Methylomics,ML Feature Selection,numeric,reg_nlambda,Number of lambda values (nlambda),100
+Methylomics,ML Feature Selection,numeric,reg_seed,Random seed,1234
+Methylomics,ML Feature Selection,checkbox,reg_standardize,Standardize predictors,TRUE
+Methylomics,ML Feature Selection,numeric,reg_max_selected,Max selected CpGs (optional),200
+Methylomics,ML Feature Selection,numeric,reg_coef_threshold,Coefficient magnitude threshold,0
+Methylomics,ML Feature Selection,numeric,rf_ntree,Number of trees,1000
+Methylomics,ML Feature Selection,numeric,rf_mtry_manual,mtry value,10
+Methylomics,ML Feature Selection,numeric,rf_nodesize,Minimum node size,1
+Methylomics,ML Feature Selection,checkbox,rf_maxnodes_unlimited,Unlimited tree depth,TRUE
+Methylomics,ML Feature Selection,numeric,rf_maxnodes,Max terminal nodes,20
+Methylomics,ML Feature Selection,checkbox,rf_replace,Sample with replacement,TRUE
+Methylomics,ML Feature Selection,numeric,rf_top_n,N / threshold / percentile value,50
+Methylomics,ML Feature Selection,numeric,rf_seed,Random seed,1234
+Methylomics,ML Feature Selection,numeric,rfe_folds,Cross-validation folds,5
+Methylomics,ML Feature Selection,numeric,rfe_svm_cost,SVM cost (C),1
+Methylomics,ML Feature Selection,numeric,rfe_svm_tolerance,Convergence tolerance,0.001
+Methylomics,ML Feature Selection,numeric,rfe_svm_manual_k,k,10
+Methylomics,ML Feature Selection,numeric,rfe_seed,Random seed,1234
+Methylomics,ML Feature Selection,numeric,stab_n_resamples,Number of resamples,50
+Methylomics,ML Feature Selection,numeric,stab_fraction,Sample fraction (bootstrap/subsampling),0.8
+Methylomics,ML Feature Selection,numeric,stab_k,k (repeated k-fold),5
+Methylomics,ML Feature Selection,numeric,stab_repeats,Repeats (repeated k-fold),5
+Methylomics,ML Feature Selection,numeric,stab_freq_threshold,Minimum selection frequency,0.7
+Methylomics,ML Feature Selection,numeric,stab_seed,Random seed,1234
+Methylomics,ML Feature Selection,checkbox,consensus_use_weighted,Also require a minimum weighted score,FALSE
+Methylomics,ML Feature Selection,numeric,consensus_min_weighted,Minimum weighted score,0.5
+Methylomics,ML Feature Selection,numeric,corr_threshold,Correlation threshold,0.8
+Methylomics,ML Feature Selection,checkbox,use_corr_reduced,Use the correlation-reduced panel downstream,FALSE
+Methylomics,ML Feature Selection,numeric,validate_k,Folds (k),5
+Methylomics,ML Feature Selection,numeric,validate_seed,Random seed,1234
+Methylomics,Mendelian Randomization,checkbox,pre_binary_outcome,Outcome is binary (rheumatoid arthritis case/control - show odds ratios),TRUE
+Methylomics,Mendelian Randomization,checkbox,up_binary_outcome,Outcome is a binary trait (show odds ratios),FALSE
+Methylomics,Mendelian Randomization,numeric,f_maf,MAF / EAF threshold,0
+Methylomics,Mendelian Randomization,checkbox,f_require_eaf,Require EAF to be present,FALSE
+Methylomics,Mendelian Randomization,numeric,f_min_instruments,Minimum instruments per CpG,1
+Methylomics,Mendelian Randomization,checkbox,f_exclude_weak,Exclude weak instruments (F below threshold) from downstream MR,TRUE
+Methylomics,Mendelian Randomization,checkbox,clump_local_plink,Use local PLINK reference (unavailable),FALSE
+Methylomics,Mendelian Randomization,numeric,clump_p,p-value for index SNP,1
+Methylomics,Mendelian Randomization,checkbox,mr_run_presso,Also run MR-PRESSO outlier test (>=4 instruments),FALSE
+Methylomics,Mendelian Randomization,numeric,mr_ci_level,Confidence interval level,0.95
+Methylomics,Colocalisation,slider,case_frac,Case fraction in the GWAS,0.33
+Methylomics,Colocalisation,numeric,pre_min_nsnps,Minimum SNPs used per CpG,0
+Methylomics,Colocalisation,checkbox,use_window,Restrict to a genomic window,FALSE
+Methylomics,Colocalisation,numeric,f_pval_meth,mQTL p-value threshold,1
+Methylomics,Colocalisation,numeric,f_pval_gwas,GWAS p-value threshold,1
+Methylomics,Colocalisation,numeric,f_maf_min,Minimum MAF,0
+Methylomics,Colocalisation,numeric,f_maf_max,Maximum MAF,0.5
+Methylomics,Colocalisation,numeric,f_min_n,Minimum sample size,0
+Methylomics,Colocalisation,checkbox,f_dedup,Remove duplicated SNPs,TRUE
+Methylomics,Colocalisation,checkbox,remove_ambiguous,Remove ambiguous/palindromic alleles (harmonisation strategy 3) instead of inferring via EAF (strategy 2),FALSE
+Methylomics,Colocalisation,checkbox,use_susie,Also run multiple-signal colocalisation (coloc.susie),FALSE
+Methylomics,Colocalisation,numeric,susie_coverage,Credible-set coverage,0.95
+Methylomics,Colocalisation,numeric,susie_maxit,Max iterations,100
+Methylomics,Colocalisation,numeric,sens_npoints,Grid points,100
+Methylomics,Diagnostic Classifier,numeric,train_frac,Training fraction,0.75
+Methylomics,Diagnostic Classifier,numeric,dxm_seed,Random seed,42
+Methylomics,Diagnostic Classifier,numeric,wgcna_top_n,Number of top CpGs (0 = all),0
+Methylomics,Diagnostic Classifier,numeric,fs_min_votes,Minimum selection-method votes (of 3),2
+Methylomics,Diagnostic Classifier,numeric,fs_top_n,Number of top CpGs (0 = all),0
+Methylomics,Diagnostic Classifier,numeric,cv_folds,CV folds,10
+Methylomics,Diagnostic Classifier,numeric,cv_repeats,CV repeats,1
+Methylomics,Biomarker Card,numeric,bc_flank_kb,"Window (kb, +/- around the CpG)",5
+Cross-Omics,Expression and Methylation,numeric,expr_thresh,Min |log2FC|,0.585
+Cross-Omics,Expression and Methylation,numeric,expr_fdr_thresh,Max expression FDR,0.05
+Cross-Omics,Expression and Methylation,numeric,meth_thresh,Min |Δβ|,0.02
+Cross-Omics,Expression and Methylation,numeric,meth_fdr_thresh,Max methylation FDR,0.05
+Cross-Omics,Expression and Methylation,checkbox,show_sig_only,Show significant genes only (plots),FALSE
+Cross-Omics,Expression and Methylation,checkbox,show_labels,Show gene labels,FALSE
+Cross-Omics,Expression and Methylation,checkbox,show_nonsig,Show non-significant genes,TRUE
+Cross-Omics,Expression and Methylation,checkbox,show_quadrant_lines,Show quadrant boundaries,TRUE
+Cross-Omics,Expression and Methylation,numeric,filter_min_cpg,Minimum CpG count,0
+Cross-Omics,Expression and Methylation,numeric,heatmap_topn,N,30
+Cross-Omics,Expression and Methylation,checkbox,heatmap_cluster,Hierarchical clustering,TRUE
+Cross-Omics,Expression and Methylation,numeric,network_topn,Max genes shown,15
+Multi-Omics,Cohort Harmonization,numeric,min_overlap,Minimum sample overlap,3
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,d_ncomp_auto,Tune the number of components with perf() on a non-sparse block.plsda (mixOmics DIABLO workflow; at least 3 repeats),TRUE
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,d_keepx_auto,Auto-tune keepX instead (mixOmics::tune.block.splsda() grid search - slower),FALSE
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),numeric,d_tol,Convergence tolerance,1e-06
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),numeric,d_maxiter,Maximum iterations,100
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),numeric,d_seed,Random seed,1
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,s_standardize,Standardize each block (z-score),TRUE
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,s_k_auto,"Auto-tune K instead (grid search, scored by fused-network silhouette - slower)",FALSE
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,s_alpha_auto,Auto-tune Alpha instead (grid search - slower),FALSE
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,s_t_auto,"sprintf(""Auto-converge T instead (stops early once the fused network stabilizes",FALSE
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),numeric,s_n_clusters,Number of clusters,2
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,s_cluster_auto,"sprintf(""Auto-estimate instead (eigengap on the fused network",FALSE
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),numeric,s_seed,Random seed,1
+Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,s_show_diagnostics,Show individual/fused network diagnostics after running,TRUE
+Multi-Omics,MOFA,numeric,num_factors,Number of factors,10
+Multi-Omics,MOFA,numeric,seed,Random seed,1
+Multi-Omics,MOFA,slider,heatmap_top_n,Top-N features per side,20
+Multi-Omics,MOFA,slider,heatmap_fdr,FDR filter (grey out above),1
+Multi-Omics,MOFA,slider,max_sample_missing,Max sample missingness (%),50
+Multi-Omics,MOFA,slider,max_feature_missing,Max feature missingness (%),50
+Multi-Omics,MOFA,checkbox,confound_override,I understand batch and phenotype appear confounded and want to proceed anyway.,FALSE
+Multi-Omics,SNF Clustering,checkbox,standardize,Standardize each block (z-score) before building the similarity network,TRUE
+Multi-Omics,SNF Clustering,checkbox,k_auto,"Auto-tune K instead (grid search, scored by fused-network silhouette - slower)",FALSE
+Multi-Omics,SNF Clustering,checkbox,alpha_auto,Auto-tune Alpha instead (grid search - slower),FALSE
+Multi-Omics,SNF Clustering,checkbox,t_auto,"sprintf(""Auto-converge T instead (stops early once the fused network stabilizes",FALSE
+Multi-Omics,SNF Clustering,numeric,n_clusters,Number of clusters,2
+Multi-Omics,SNF Clustering,checkbox,cluster_auto,"sprintf(""Auto-estimate instead (eigengap search",FALSE
+Multi-Omics,SNF Clustering,numeric,seed,Random seed,1
+Multi-Omics,SNF Clustering,numeric,st_n_resamples,Number of resamples,20
+Multi-Omics,SNF Clustering,slider,st_subsample_frac,Subsample fraction,0.8
+Multi-Omics,SNF Clustering,numeric,st_seed,Random seed,1
+Multi-Omics,SNF Clustering,numeric,feat_top_n,Features to show,25
+Multi-Omics,Biomarker Discovery,checkbox,scale_blocks,"Scale each block (mean-center, unit variance)",TRUE
+Multi-Omics,Biomarker Discovery,checkbox,ncomp_auto,Tune the number of components with perf() on a non-sparse block.plsda (mixOmics DIABLO workflow; at least 3 repeats),TRUE
+Multi-Omics,Biomarker Discovery,checkbox,keepx_auto,Auto-tune keepX instead (mixOmics::tune.block.splsda() grid search - slower),FALSE
+Multi-Omics,Biomarker Discovery,slider,design_val,Transcriptomics <-> Methylomics,0.1
+Multi-Omics,Biomarker Discovery,numeric,seed,Random seed,1
+Multi-Omics,Biomarker Discovery,numeric,holdout_frac,Hold-out fraction (0 = none),0.2
+Multi-Omics,Gene–CpG Mapping,numeric,expr_thresh,log2FC threshold,1
+Multi-Omics,Gene–CpG Mapping,numeric,expr_fdr_thresh,Expression FDR <,0.05
+Multi-Omics,Gene–CpG Mapping,numeric,meth_thresh,|delta-M| threshold,0.5
+Multi-Omics,Gene–CpG Mapping,numeric,meth_fdr_thresh,Methylation FDR <,0.05
+Multi-Omics,Gene–CpG Mapping,numeric,genome_p_thresh,Genome-wide DEG/DMP nominal p <,0.05
+Multi-Omics,Gene–CpG Mapping,numeric,cor_min_r,Min |r|,0.3
+Multi-Omics,Gene–CpG Mapping,numeric,cor_max_fdr,Max correlation FDR,0.1
+Multi-Omics,Pathways,numeric,pval_cut,P-value cutoff,1
+Multi-Omics,Pathways,numeric,fdr_cut,FDR cutoff,0.25
+Multi-Omics,Pathways,numeric,gsea_fdr_cut,FDR cutoff,0.25
+Multi-Omics,Pathways,numeric,min_size,Min gene-set size,5
+Multi-Omics,Pathways,numeric,max_size,Max gene-set size,500
+Multi-Omics,Pathways,checkbox,probe_bias,Correct CpG-derived candidates for probe-number bias (missMethyl gometh; GO and KEGG),TRUE
+Multi-Omics,Pathways,slider,dot_top_n,Top N,20

@@ -1,0 +1,28 @@
+List of 27
+ $ mo_stratification-alpha              : num 0.5
+ $ mo_stratification-alpha_auto         : logi FALSE
+ $ mo_stratification-blocks             : chr [1:2] "Dataset 1" "Dataset 2"
+ $ mo_stratification-cluster_auto       : logi FALSE
+ $ mo_stratification-cluster_method     : chr "spectral"
+ $ mo_stratification-data_source        : chr "active"
+ $ mo_stratification-dist_method        : chr "dist2"
+ $ mo_stratification-filtcrit_Dataset.1 : chr "none"
+ $ mo_stratification-filtcrit_Dataset.2 : chr "none"
+ $ mo_stratification-filtn_Dataset.1    : int 2000
+ $ mo_stratification-filtn_Dataset.2    : int 2000
+ $ mo_stratification-k                  : int 11
+ $ mo_stratification-k_auto             : logi FALSE
+ $ mo_stratification-missing_Dataset.1  : chr "none"
+ $ mo_stratification-missing_Dataset.2  : chr "none"
+ $ mo_stratification-misspct_Dataset.1  : int 50
+ $ mo_stratification-misspct_Dataset.2  : int 50
+ $ mo_stratification-n_clusters         : int 2
+ $ mo_stratification-preloaded_cell     : chr "female_Adalimumab"
+ $ mo_stratification-run_btn            : 'shinyActionButtonValue' int 0
+ $ mo_stratification-seed               : int 1
+ $ mo_stratification-standardize        : logi TRUE
+ $ mo_stratification-t                  : int 20
+ $ mo_stratification-t_auto             : logi FALSE
+ $ mo_stratification-tabs               : chr "SNF Setup"
+ $ mo_stratification-transform_Dataset.1: chr "none"
+ $ mo_stratification-transform_Dataset.2: chr "none"

@@ -1,0 +1,41 @@
+
+  
+    
+      3. Data validation
+    
+    
+      Patient/sample identifiers are matched by rowname intersection, not row position.
+      
+        
+          Dataset 1
+          Samples: 37 | Features: 20,815
+          Missing: 0.0% | Zero-variance: 0 | Dup. samples: 0 | Dup. features: 0
+        
+        
+          Dataset 2
+          Samples: 37 | Features: 20,000
+          Missing: 0.0% | Zero-variance: 0 | Dup. samples: 0 | Dup. features: 0
+        
+      
+      
+        
+          2
+          Modalities selected
+        
+        
+          37
+          Matched patients
+        
+        
+          0
+          Excluded (not present in every selected modality)
+        
+      
+      
+        
+         
+        37 matched patients will be used.
+      
+    
+  
+

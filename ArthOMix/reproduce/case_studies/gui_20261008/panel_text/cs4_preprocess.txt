@@ -1,0 +1,135 @@
+Normalization choices are restricted to what's appropriate for each dataset's omics type.
+
+  
+    
+      Dataset 1
+      
+        
+          
+        
+      
+    
+    
+      
+        Normalization
+        
+          
+
+Log2(x + 1)Log2(x + 1)
+          {"plugins":["selectize-plugin-a11y"]}
+        
+      
+      
+        Feature filtering: keep top-N most variable features (blank = keep all)
+        
+      
+    
+  
+
+
+  
+    
+      Dataset 2
+      
+        
+          
+        
+      
+    
+    
+      
+        Normalization
+        
+          
+Beta values (as-is, 0-1)Beta values (as-is, 0-1)
+          {"plugins":["selectize-plugin-a11y"]}
+        
+      
+      
+        Feature filtering: keep top-N most variable features (blank = keep all)
+        
+      
+    
+  
+
+Apply normalization, filtering, and scaling
+
+  Normalization is never applied silently - choose it based on assay type and analysis goals.
+
+Feature retention
+
+  
+    20,81520,815Before filteringAfter filtering05000100001500020000Features
+    
+      
+        
+        Download plot (PNG)
+      
+    
+  
+  
+    20,00020,000Before filteringAfter filtering05000100001500020000Features
+    
+      
+        
+        Download plot (PNG)
+      
+    
+  
+
+Distribution before / after normalization
+
+  Dataset
+  
+    
+Dataset 1Dataset 1
+    {"plugins":["selectize-plugin-a11y"]}
+  
+
+
+  
+  
+    
+      
+      Boxplot
+    
+    
+      
+      Density
+    
+  
+
+
+  
+    
+      Before
+    
+    0100002000030000SampleValue
+    
+      
+        
+        Download plot (PNG)
+      
+    
+  
+  
+    
+      After
+    
+    0100002000030000SampleValue
+    
+      
+        
+        Download plot (PNG)
+      
+    
+  
+
+Cross-dataset scale comparison (after z-score standardization)
+Dataset 1Dataset 2-6-3036Value
+
+  
+    
+    Download plot (PNG)
+  
+

@@ -1,0 +1,2 @@
+Each level needs at least 3 samples in this contrast to fit a model.
+--- shiny errors: Each level needs at least 3 samples in this contrast to fit a model.

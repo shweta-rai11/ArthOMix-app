@@ -1,0 +1,15 @@
+List of 14
+ $ mo_stratification-blocks             : chr [1:2] "Dataset 1" "Dataset 2"
+ $ mo_stratification-data_source        : chr "active"
+ $ mo_stratification-filtcrit_Dataset.1 : chr "none"
+ $ mo_stratification-filtcrit_Dataset.2 : chr "none"
+ $ mo_stratification-filtn_Dataset.1    : int 2000
+ $ mo_stratification-filtn_Dataset.2    : int 2000
+ $ mo_stratification-missing_Dataset.1  : chr "none"
+ $ mo_stratification-missing_Dataset.2  : chr "none"
+ $ mo_stratification-misspct_Dataset.1  : int 50
+ $ mo_stratification-misspct_Dataset.2  : int 50
+ $ mo_stratification-preloaded_cell     : chr "female_Adalimumab"
+ $ mo_stratification-tabs               : chr "Data"
+ $ mo_stratification-transform_Dataset.1: chr "none"
+ $ mo_stratification-transform_Dataset.2: chr "none"
