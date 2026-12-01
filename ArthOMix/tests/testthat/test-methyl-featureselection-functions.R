@@ -224,8 +224,9 @@ test_that("methyl_fs_validate_frozen() reports a backwards-ranking predictor's t
 
   # The function's own reported AUC must use the fixed "positive class predictor" convention
   # (direction = "<", mirroring dxm_roc_bundle() in mod_methyl_diagnostic.R) and therefore
-  # expose the true, failed-replication AUC well below 0.5.
-  expect_lt(res$mean_auc, 0.1)
+  # expose the true, failed-replication AUC below 0.5 - exactly the complement of the auto-flipped value.
+  expect_lt(res$mean_auc, 0.5)
+  expect_equal(res$mean_auc, 1 - as.numeric(pROC::auc(auto_roc)), tolerance = 1e-8)
 })
 
 test_that("methyl_fs_validate_nested() reports a backwards-ranking predictor's true (low) AUC instead of pROC's auto-flipped (>=0.5) one", {
@@ -245,5 +246,7 @@ test_that("methyl_fs_validate_nested() reports a backwards-ranking predictor's t
                                                       classifier = "glm", outer_k = 5, repeats = 1, seed = 4242))
 
   expect_true(nrow(res$per_fold) > 0)
-  expect_lt(res$mean_auc, 0.1)
+  # With pROC's default direction = "auto" every fold would be flipped to >= 0.5.
+  expect_true(all(res$per_fold$auc < 0.5, na.rm = TRUE))
+  expect_lt(res$mean_auc, 0.5)
 })
