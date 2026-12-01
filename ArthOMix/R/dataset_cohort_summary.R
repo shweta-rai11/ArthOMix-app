@@ -68,7 +68,15 @@ cohort_strategy_note <- function(strategy, tbl) {
     return(list(ok = TRUE, warn = FALSE, text = sprintf("Every group has enough %s samples.", tolower(col))))
   }
   if (identical(spec$needs, "both")) {
-    nf <- cells("Female"); nm <- cells("Male")
+    ## An "X or Y" cohort (or the "Unclassified" bucket for a missing/unmapped diagnosis) is an
+    ## unresolved-diagnosis bucket, not a real single disease group - it must not drive a block for
+    ## a strategy that compares sexes within one named disease (e.g. an ambiguous "Rheumatoid or
+    ## Psoriatic arthritis" row with 0 females must not block "RA effects" when the actual
+    ## Rheumatoid arthritis row has plenty of both sexes).
+    single_dx <- !grepl("\\bor\\b|^unclassified$", tbl$Cohort, ignore.case = TRUE)
+    nf <- cells("Female")[single_dx]; nm <- cells("Male")[single_dx]
+    if (!length(nf)) return(list(ok = FALSE, warn = FALSE,
+      text = "No single-diagnosis group found for this strategy."))
     if (any(blocked(nf)) || any(blocked(nm))) {
       bad_col <- if (any(blocked(nf))) "Female" else "Male"
       bad_n <- if (any(blocked(nf))) nf else nm
@@ -119,6 +127,11 @@ cohort_summary_server <- function(id, meta_reactive) {
       if (is.null(gcol)) return(NULL)
 
       g <- as.character(meta[[gcol]])
+      ## table(g) below drops NA with useNA = "no" - a sample whose diagnosis/group didn't map to
+      ## a clean label (e.g. an ambiguous "X or Y" GEO characteristic recoded to NA on load) would
+      ## otherwise silently vanish from every row and column here, while the rest of the app still
+      ## counts it in the raw sample total. Bucket it into its own row instead of dropping it.
+      g[is.na(g) | !nzchar(trimws(g))] <- "Unclassified"
       scol <- cohort_col(meta, c("sex", "Sex", "SEX", "gender", "Gender"))
       ## An uploaded dataset's sex column exists but is entirely NA whenever the user leaves the
       ## "Sex column" mapping on "(none)" - the column being present is not enough to prove there

@@ -374,7 +374,7 @@ wf_run_order <- function(selected_ids, map = TX_STEP_MAP) {
   out
 }
 
-## Step 2 presets. Sex-specific adds Sex Interaction and still runs the main DGE alongside it.
+## Step 2 presets. Sex-interaction adds Sex Interaction and still runs the main DGE alongside it.
 TX_PRESETS <- list(
   standard = list(
     label = "Standard biomarker discovery", sex_mode = "pooled",
@@ -401,7 +401,7 @@ TX_PRESETS <- list(
 )
 
 ## A preset resolved against the current sex design: the closure of its modules, in run order.
-## `compare_key` is the map entry sex-specific mode also pulls in alongside "interaction" - "dge" for
+## `compare_key` is the map entry sex-interaction mode also pulls in alongside "interaction" - "dge" for
 ## transcriptomics, "dmp" for methylomics.
 wf_preset_plan <- function(preset, sex_mode = NULL, extra = character(0), map = TX_STEP_MAP,
                            presets = TX_PRESETS, titles = NULL, compare_key = "dge") {
@@ -466,7 +466,7 @@ wf_fix_hint <- function(text) {
   if (length(hit)) unname(WF_FIX_HINTS[[hit[1]]]) else NULL
 }
 
-WF_SEX_MODES <- c(pooled = "Pooled", stratified = "Stratified", sex_specific = "Sex-specific")
+WF_SEX_MODES <- c(pooled = "Pooled", stratified = "Stratified", sex_specific = "Sex-interaction")
 
 WF_CONTROL_PATTERN <- "^(hc|control|controls|ctrl|healthy|healthy control|healthy controls|normal|nc|con)$"
 
@@ -1464,7 +1464,7 @@ workflow_guide_server <- function(input, output, session, dataset, results, meth
         desc <- c(
           pooled = "All samples in one model, adjusted for sex.",
           stratified = "The same comparison run separately in each sex.",
-          sex_specific = "Tests whether the disease effect differs between the sexes."
+          sex_specific = "A formal test of whether the disease effect differs between the sexes (diagnosis-by-sex interaction)."
         )
         sel <- intersect(c(isolate(input$wf_sex_mode), wf$sex_mode, "pooled"), avail)[1]
         tagList(

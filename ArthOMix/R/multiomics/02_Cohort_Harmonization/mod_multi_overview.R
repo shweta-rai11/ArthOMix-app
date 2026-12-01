@@ -2,7 +2,7 @@
 ## Cohort Harmonization: adaptive report on the Active Multi-Omics Dataset.
 
 mod_multi_overview_config <- list(
-  id = "overview", title = "Cohort Harmonization", icon = "users", group = "Data",
+  id = "overview", title = "Cohort Harmonisation", icon = "users", group = "Data",
   description = "Modality availability, sample matching, and integration readiness for the active dataset."
 )
 

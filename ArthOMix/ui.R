@@ -935,7 +935,7 @@ homeUI <- function() {
         div(
           class = "home-hero-meta-row",
           home_meta_chip("layer-group", "Omics coverage", "Transcriptomics • Methylomics • Cross-Omics • Multi-omics"),
-          home_meta_chip("sliders", "Analysis design", "Sex-stratified • Sex-specific • Sex-pooled"),
+          home_meta_chip("sliders", "Analysis design", "Sex-stratified • Sex-adjusted (pooled) • Sex-interaction"),
           home_meta_chip("file-csv", "Accepted data", "CSV, RDS file formats.")
         )
       ),
@@ -982,9 +982,9 @@ homeUI <- function() {
       ),
       div(
         class = "home-features-grid",
-        home_feature_card("scale-balanced", "Sex-pooled", "All samples in one model, adjusted for sex."),
+        home_feature_card("scale-balanced", "Sex-adjusted (pooled)", "All samples in one model, adjusted for sex."),
         home_feature_card("venus-mars", "Sex-stratified", "The same comparison run separately in each sex, so you can compare the two."),
-        home_feature_card("code-compare", "Sex-specific", "Tests whether the disease effect differs between the sexes - a diagnosis-by-sex interaction model.")
+        home_feature_card("code-compare", "Sex-interaction", "A formal test of whether the disease effect differs between the sexes - a diagnosis-by-sex interaction model.")
       )
     ),
     div(
@@ -1000,7 +1000,7 @@ homeUI <- function() {
         home_feature_card("route", "Multiple analysis",
           "From raw data to potential biomarkers, feature selection, diagnostic modeling, and biological interpretation within one analytical workflow."),
         home_feature_card("sliders", "Flexible, study-aware analysis",
-          "Run sex-stratified, sex-specific, or sex-pooled analysis based on the research design."),
+          "Run sex-stratified, sex-adjusted (pooled) or sex-interaction analysis based on the research design."),
         if (ARTHOMIX_CHAT_ENABLED) home_feature_card("comments", "Analysis-grounded AI assistant",
           "Struggling with a basic concept? Learn while analysing and interpret biological findings with responses grounded in your analysis.",
           kicker = "ArthOChat, grounded in your data"),
@@ -1029,8 +1029,8 @@ homeUI <- function() {
         "Yes - use the upload option to upload your own data. This is a public server, so please upload only de-identified data and never identifiable patient information."
       ),
       home_faq_item(
-        "Can I perform pooled and sex-specific analyses?",
-        "Yes. It can perform sex specific analysis and all the results are downloadable in CSV or PNG file format."
+        "Can I perform pooled, sex-stratified and sex-interaction analyses?",
+        "Yes. Every comparison can be run sex-adjusted (pooled), sex-stratified or with a formal sex-interaction test, and all the results are downloadable in CSV or PNG file format."
       ),
       home_faq_item(
         "What data does ArthOMix provide?",

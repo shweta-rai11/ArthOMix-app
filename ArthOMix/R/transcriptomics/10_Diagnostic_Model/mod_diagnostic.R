@@ -1714,6 +1714,10 @@ mod_diagnostic_server <- function(id, dataset, results) {
           rf_auc = round(r$rf$full_auc, 3), rf_cv_auc = round(mean(r$rf$cv_auc, na.rm = TRUE), 3),
           svm_auc = round(r$svm$full_auc, 3), svm_cv_auc = round(mean(r$svm$cv_auc, na.rm = TRUE), 3),
           genes = r$genes,
+          ## hold-out provenance: TRUE only when the test split is exactly the hold-out that Feature
+          ## Selection reserved before selecting the panel (diag_split_train_test), so downstream
+          ## consumers of the shared results object can see it, not just the provenance record
+          n_test = r$n_test, leakage_safe = isTRUE(r$leakage_safe),
           ## a retrained model invalidates any external scoring of the previous one (modifyList drops NULL)
           external = NULL
         )), sex_label)

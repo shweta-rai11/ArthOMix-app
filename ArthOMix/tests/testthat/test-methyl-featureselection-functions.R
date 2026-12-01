@@ -189,3 +189,61 @@ test_that("methyl_fs_validate_frozen() is deterministic for a fixed seed and cha
   r3 <- suppressWarnings(methyl_fs_validate_frozen(X, fx$y, classifier = "glm", k = 5, repeats = 1, seed = 999))
   expect_false(isTRUE(all.equal(r1$resample_results, r3$resample_results)))
 })
+
+## A correctly-calibrated classifier's cross-validated probability column will
+## self-orient to whatever sign the training data happens to have -- it can't be
+## forced backwards on genuinely held-out (IID) folds just by flipping which group
+## carries the injected signal. To reproduce "a model that looked good on training
+## data but replicates in the wrong direction on new data" deterministically, these
+## tests mock pROC::roc() to invert the rank of whatever real predictor the
+## production code computed (forwarding every other argument, including `direction`,
+## to the real pROC::roc() unchanged) -- exactly mirroring the real_lmFit-forwarding
+## mock pattern already used in test-methyl-diagnostic-functions.R.
+
+test_that("methyl_fs_validate_frozen() reports a backwards-ranking predictor's true (low) AUC instead of pROC's auto-flipped (>=0.5) one", {
+  fx <- fs_separable_beta_fixture(n_per_group = 15, n_probes = 20)
+  X <- t(fx$beta)
+  real_roc <- pROC::roc
+  captured <- NULL
+  testthat::local_mocked_bindings(
+    roc = function(response, predictor, ...) {
+      inverted <- max(predictor, na.rm = TRUE) - predictor
+      captured <<- list(response = response, inverted = inverted)
+      real_roc(response, inverted, ...)
+    },
+    .package = "pROC"
+  )
+
+  res <- suppressWarnings(methyl_fs_validate_frozen(X, fx$y, classifier = "glm", k = 5, repeats = 1, seed = 4242))
+
+  # What pROC's default direction="auto" would report for this exact backwards-ranking
+  # predictor: it silently flips to whichever direction looks best, so it is always >= 0.5
+  # and hides that the predictor ranks backwards.
+  auto_roc <- real_roc(captured$response, captured$inverted, quiet = TRUE)
+  expect_gte(as.numeric(pROC::auc(auto_roc)), 0.5)
+
+  # The function's own reported AUC must use the fixed "positive class predictor" convention
+  # (direction = "<", mirroring dxm_roc_bundle() in mod_methyl_diagnostic.R) and therefore
+  # expose the true, failed-replication AUC well below 0.5.
+  expect_lt(res$mean_auc, 0.1)
+})
+
+test_that("methyl_fs_validate_nested() reports a backwards-ranking predictor's true (low) AUC instead of pROC's auto-flipped (>=0.5) one", {
+  fx <- fs_separable_beta_fixture(n_per_group = 15, n_probes = 20)
+  uni_params <- list(rule = "top_n", top_n = 10)
+  lasso_params <- list(alpha = 1)
+  real_roc <- pROC::roc
+  testthat::local_mocked_bindings(
+    roc = function(response, predictor, ...) {
+      inverted <- max(predictor, na.rm = TRUE) - predictor
+      real_roc(response, inverted, ...)
+    },
+    .package = "pROC"
+  )
+
+  res <- suppressWarnings(methyl_fs_validate_nested(fx$beta, fx$m, fx$y, uni_params = uni_params, lasso_params = lasso_params,
+                                                      classifier = "glm", outer_k = 5, repeats = 1, seed = 4242))
+
+  expect_true(nrow(res$per_fold) > 0)
+  expect_lt(res$mean_auc, 0.1)
+})
