@@ -53,6 +53,12 @@
       "Version": "2.36.0",
       "Source": "Bioconductor"
     },
+    "RPMM": {
+      "Package": "RPMM",
+      "Version": "1.25",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
     "ChAMPdata": {
       "Package": "ChAMPdata",
       "Version": "2.38.0",
