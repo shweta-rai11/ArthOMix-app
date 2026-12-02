@@ -89,6 +89,12 @@
       "Source": "Repository",
       "Repository": "CRAN"
     },
+    "survMisc": {
+      "Package": "survMisc",
+      "Version": "0.5.6",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
     "wateRmelon": {
       "Package": "wateRmelon",
       "Version": "2.12.0",
