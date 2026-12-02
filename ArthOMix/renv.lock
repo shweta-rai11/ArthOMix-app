@@ -59,6 +59,29 @@
       "Source": "Repository",
       "Repository": "CRAN"
     },
+    "callr": {
+      "Package": "callr",
+      "Version": "3.7.6",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "survival": {
+      "Package": "survival",
+      "Version": "3.8-6",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "survminer": {
+      "Package": "survminer",
+      "Version": "0.5.1",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "wateRmelon": {
+      "Package": "wateRmelon",
+      "Version": "2.12.0",
+      "Source": "Bioconductor"
+    },
     "ChAMPdata": {
       "Package": "ChAMPdata",
       "Version": "2.38.0",
