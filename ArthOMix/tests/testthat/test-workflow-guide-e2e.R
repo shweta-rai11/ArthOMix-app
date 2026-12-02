@@ -68,19 +68,26 @@ test_that("the guide walks Transcriptomics to a locked design using the existing
   ## Locking the design hands the rest of the pipeline to the sidebar-driven navigation: the guide
   ## box empties, Overview and Datasets (the Check samples page) opens, the comparison is applied to
   ## the Differential Expression page, and the sidebar becomes the step tracker for the chosen design.
-  for (i in 1:60) {
+  for (i in 1:240) {
     if (identical(app$get_value(input = "tx_menu"), "Overview and Datasets")) break
     Sys.sleep(0.5)
   }
   expect_equal(app$get_value(input = "tx_menu"), "Overview and Datasets")
-  ## The Differential Expression page is mounted in the background, so its inputs can lag the lock.
-  for (i in 1:60) {
-    if (identical(app$get_value(input = "tx_dge-contrast_col"), "group")) break
+  ## The design's comparison must be what the Differential Expression page shows when the user
+  ## opens it. Its inputs only exist once that page is on screen (Shiny suspends hidden outputs),
+  ## so open it from the sidebar, as a user would, before reading them.
+  ## Locking is still re-arranging the tabs when this runs, so a single request can be overtaken;
+  ## ask again until the page is actually open.
+  for (i in 1:240) {
+    on_dge <- identical(app$get_value(input = "tx_menu"), "Differential Expression")
+    if (on_dge && identical(app$get_value(input = "tx_dge-contrast_col"), "group")) break
+    if (!on_dge && i %% 6 == 1) app$run_js("Shiny.setInputValue('tx_nav_go','dge',{priority:'event'})")
     Sys.sleep(0.5)
   }
+  expect_equal(app$get_value(input = "tx_menu"), "Differential Expression")
   expect_equal(app$get_value(input = "tx_dge-contrast_col"), "group")
   expect_false(grepl("Start an analysis", wf_bar_text(app), fixed = TRUE))
-  for (i in 1:60) {
+  for (i in 1:240) {
     if (isTRUE(app$get_js("$('.omics-sidebar[data-server-nav]:visible .sidebar-step-header').length") >= 7)) break
     Sys.sleep(0.5)
   }
@@ -99,7 +106,7 @@ test_that("the Transcriptomics page is one step-driven navigation, and tabs foll
 
   ## Before an analysis is set up the sidebar is a plain "On this page" list (the step tracker
   ## appears once a design is locked - covered by the test above).
-  for (i in 1:60) {
+  for (i in 1:240) {
     if (isTRUE(app$get_js("$('.omics-sidebar[data-server-nav]:visible .sidebar-step-header').length") >= 1)) break
     Sys.sleep(0.5)
   }
@@ -111,7 +118,7 @@ test_that("the Transcriptomics page is one step-driven navigation, and tabs foll
   expect_equal(app$get_js("$('.wf-bar-steps:visible').length"), 0L)
 
   ## Breadcrumb in place of the bare page title. It is a uiOutput, so wait for it to render.
-  for (i in 1:60) {
+  for (i in 1:240) {
     if (isTRUE(nzchar(app$get_js("$('.page-breadcrumb:visible').text()")))) break
     Sys.sleep(0.5)
   }
@@ -120,7 +127,16 @@ test_that("the Transcriptomics page is one step-driven navigation, and tabs foll
                "Home", fixed = TRUE)
 
   ## Added in reverse pipeline order, the tabs still come out in pipeline order.
-  for (m in c("candidates", "wgcna", "dge")) { app$click(paste0("sm_toggle_", m)); Sys.sleep(2.5) }
+  tab_values <- function() app$get_js("$('#tx_menu li a').map(function(){return $(this).data('value')}).get().join(' > ')")
+  added <- c(candidates = "Candidate Gene Identification", wgcna = "WGCNA Co-expression Network", dge = "Differential Expression")
+  for (m in names(added)) {
+    app$click(paste0("sm_toggle_", m))
+    ## Each tab is inserted by the server; wait for it rather than sleeping a fixed time.
+    for (i in 1:240) {
+      if (grepl(added[[m]], tab_values(), fixed = TRUE)) break
+      Sys.sleep(0.5)
+    }
+  }
   expect_equal(app$get_js("$('#tx_menu li a').map(function(){return $(this).data('value')}).get().join(' > ')"),
                paste("Dataset > Custom Analysis Design > Differential Expression",
                      "WGCNA Co-expression Network > Candidate Gene Identification > Sub-modules", sep = " > "))

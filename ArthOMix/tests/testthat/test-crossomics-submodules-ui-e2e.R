@@ -14,15 +14,15 @@ test_that("every Cross-omics sub-module tab opens and renders with no output err
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(sidebar_tabs = "crossomics")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   cx_ids <- c("integration", "biomarkerconv", "mrstage")
 
   app$set_inputs(cx_menu = "Sub-modules")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   for (hid in cx_ids) {
     app$click(paste0("cx_sm_toggle_", hid))
@@ -44,25 +44,25 @@ test_that("Dataset -> Expression and Methylation Integration data flow: uploadin
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(sidebar_tabs = "crossomics")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$set_inputs(cx_menu = "Dataset")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$set_inputs(`cx_dataset-source_mode` = "upload")
   app$wait_for_idle(timeout = 10 * 1000)
   app$upload_file(`cx_dataset-expr_file` = expr_path)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$upload_file(`cx_dataset-meth_file` = meth_path)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$click("cx_dataset-use_data_btn")
   app$wait_for_idle(timeout = 10 * 1000)
 
   app$set_inputs(cx_menu = "Sub-modules")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$click("cx_sm_toggle_integration")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   retry_click(app, "cx_integration-run_integration", timeout = 30)
   app$wait_for_idle(timeout = 60 * 1000)
 

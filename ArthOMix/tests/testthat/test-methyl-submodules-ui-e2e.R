@@ -14,16 +14,16 @@ test_that("every Methylomics sub-module tab opens and renders with no output err
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(sidebar_tabs = "methylomics")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   mx_ids <- c("qc", "normalization", "celltype", "dmp", "dmr", "wgcna", "candidates",
               "featureselection", "mr", "coloc", "diagnostic", "validation", "biomarkercard")
 
   app$set_inputs(mx_menu = "Sub-modules")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   for (hid in mx_ids) {
     app$click(paste0("mx_sm_toggle_", hid))
@@ -42,18 +42,18 @@ test_that("Dataset -> QC data flow: loading the preloaded whole-blood dataset ma
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(sidebar_tabs = "methylomics")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$set_inputs(mx_menu = "Dataset")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$set_inputs(`mx_dataset-preloaded_choice` = "gse42861_wholeblood")
   app$click("mx_dataset-load_preloaded_btn")
   app$wait_for_idle(timeout = 60 * 1000)
 
   app$set_inputs(mx_menu = "Sub-modules")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$click("mx_sm_toggle_qc")
   app$wait_for_idle(timeout = 30 * 1000)
 

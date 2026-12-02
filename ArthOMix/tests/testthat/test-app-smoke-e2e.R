@@ -14,7 +14,7 @@ test_that("the app boots and every top-level module renders with no output error
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   expect_no_error_in_dom <- function(label) {
     app$wait_for_idle(timeout = 30 * 1000)

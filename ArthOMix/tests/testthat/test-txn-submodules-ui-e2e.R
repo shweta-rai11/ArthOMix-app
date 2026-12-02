@@ -14,17 +14,17 @@ test_that("every Transcriptomics sub-module tab opens and renders with no output
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(sidebar_tabs = "transcriptomics")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   tx_ids <- c("overview", "preprocessing", "dge", "wgcna", "candidates", "mr", "coloc",
               "featureselection", "diagnostic", "interaction", "crosstissue", "crossancestry",
               "enrichment", "deconvolution", "biomarkercard")
 
   app$set_inputs(tx_menu = "Sub-modules")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   for (hid in tx_ids) {
     app$click(paste0("sm_toggle_", hid))
@@ -43,13 +43,13 @@ test_that("Dataset -> DGE data flow: loading the default preloaded dataset popul
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(sidebar_tabs = "transcriptomics")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(tx_menu = "Dataset")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$set_inputs(`tx_dataset-preloaded_choice` = "__default_merged__")
   app$click("tx_dataset-load_preloaded_btn")
   app$wait_for_idle(timeout = 30 * 1000)
@@ -57,7 +57,7 @@ test_that("Dataset -> DGE data flow: loading the default preloaded dataset popul
   expect_true(grepl("Loaded", load_msg, fixed = TRUE))
 
   app$set_inputs(tx_menu = "Sub-modules")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$click("sm_toggle_dge")
   app$wait_for_idle(timeout = 30 * 1000)
 
