@@ -57,6 +57,20 @@ jobs:
           EOF
           docker run --rm -v "$PWD/check.R:/tmp/check.R:ro" arthomix Rscript --vanilla /tmp/check.R
 
+      # Record exactly which package versions the image holds.
+      - name: Export installed package versions
+        if: always()
+        run: |
+          mkdir -p out && chmod 777 out
+          docker run --rm -v "$PWD/out:/out" arthomix Rscript --vanilla -e 'ip <- installed.packages(fields = c("Repository", "RemoteType", "RemoteUsername", "RemoteRepo", "RemoteSha", "biocViews")); write.csv(ip[, c("Package", "Version", "Priority", "Repository", "RemoteType", "RemoteUsername", "RemoteRepo", "RemoteSha", "biocViews")], "/out/installed_packages.csv", row.names = FALSE); d <- tempfile(); dir.create(d); renv::snapshot(project = d, lockfile = "/out/renv.full.lock", library = .libPaths(), type = "all", prompt = FALSE, force = TRUE)'
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-packages
+          path: out/
+
       - name: Run and wait for the app
         if: always()
         run: |
