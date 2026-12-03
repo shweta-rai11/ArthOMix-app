@@ -1,0 +1,13 @@
+List of 12
+ $ mx_dmp-svalive_comp         : chr "RA"
+ $ mx_dmp-svalive_covariates   : NULL
+ $ mx_dmp-svalive_dbeta        : int 0
+ $ mx_dmp-svalive_direction    : chr "any"
+ $ mx_dmp-svalive_fdr          : num 0.05
+ $ mx_dmp-svalive_group_col    : chr "group"
+ $ mx_dmp-svalive_min_valid_pct: int 80
+ $ mx_dmp-svalive_min_variance : int 0
+ $ mx_dmp-svalive_ref          : chr "HC"
+ $ mx_dmp-svalive_run_btn      : 'shinyActionButtonValue' int 0
+ $ mx_dmp-svalive_sex          : chr "__all__"
+ $ mx_dmp-svalive_snp_filter   : logi FALSE

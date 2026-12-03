@@ -1,0 +1,81 @@
+
+  This is post-hoc evaluation, not model validation
+   - clusters were formed without clinical variables; this checks alignment afterward only.
+
+
+  
+    
+      Categorical variables (Fisher's exact test)
+    
+    
+      
+        Select variable(s) to test
+        
+          
+            
+            sample
+          
+          
+            
+            gsm_exp
+          
+          
+            
+            title
+          
+          
+            
+            group
+          
+          
+            
+            sex
+          
+          
+            
+            gsm_meth
+          
+        
+      
+      
+  
+  Select at least one variable above.
+
+    
+  
+
+
+  
+    
+      Continuous variables (Kruskal-Wallis test)
+    
+    
+      
+        Select variable(s) to test
+        
+          
+            
+            age
+          
+        
+      
+      
+  
+  Select at least one variable above.
+
+    
+  
+
+
+  
+    
+      Survival
+    
+    
+      
+        
+        Survival data were not detected for this dataset.
+      
+    
+  
+

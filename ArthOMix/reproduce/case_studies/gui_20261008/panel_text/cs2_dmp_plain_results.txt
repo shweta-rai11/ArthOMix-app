@@ -1,0 +1,421 @@
+
+  
+    
+    Configuration & sample sizes
+  
+  
+    Model: 
+    Methylation ~ group
+     (limma moderated t-test, eBayes).
+  
+  
+    Sex: 
+    All samples
+     | 
+    Reference: 
+    HC
+     (n=12)
+     | 
+    Comparison: 
+    RA
+     (n=12)
+     | 
+    Total analyzed: 
+    24
+  
+  No covariates selected.
+  Type I/II probe-design bias detected (KS = 0.379) - a BMIQ/SWAN-style correction would address it.
+  0 probe(s) exceed 20% missing values across samples. 0 probe(s) below the variance threshold (0). Probes tested after QC filters: 485,577 of 485,577.
+
+
+  
+    
+    Genomic inflation diagnostic
+  
+  
+    Genomic inflation factor (<ce><bb>): 
+    0.58
+     - the ratio of observed to expected median test statistic across all tested CpGs; 1.0 indicates no inflation.
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    Summary
+  
+  
+    
+      
+        
+          
+            485,577
+            CpGs tested
+          
+          
+            
+          
+        
+      
+      
+        
+          
+            0
+            Significant (FDR + <ce><94><ce><b2>)
+          
+          
+            
+          
+        
+      
+      
+        
+          
+            0
+            Hypermethylated
+          
+          
+            
+          
+        
+      
+      
+        
+          
+            0
+            Hypomethylated
+          
+          
+            
+          
+        
+      
+    
+    
+      
+        
+          
+            0
+            Pass FDR < 0.05
+          
+          
+            
+          
+        
+      
+      
+        
+          
+            485,577
+            Pass |<ce><94><ce><b2>| <e2><89><a5> 0
+          
+          
+            
+          
+        
+      
+      
+        
+          
+            All samples
+            Sex subset
+          
+          
+            
+          
+        
+      
+    
+  
+  
+    
+    No DMPs passed the selected FDR and <ce><94><ce><b2> thresholds. Consider relaxing the filtering thresholds or reviewing the sample/group configuration.
+  
+
+
+  
+    
+    Volcano plot
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    Manhattan plot
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    Top DMPs
+  
+  
+    
+      
+        Rank by
+        
+          
+
+FDRFDR
+          {"plugins":["selectize-plugin-a11y"]}
+        
+      
+    
+    
+      
+        Show top
+        
+          
+
+
+2020
+          {"plugins":["selectize-plugin-a11y"]}
+        
+      
+    
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    <ce><b2>-value distribution (top-ranked CpGs)
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    Results table
+  
+  
+    
+      
+      Download filtered CSV
+    
+    
+      
+      Download analysis configuration
+    
+    
+      
+      Download analysis record (.json)
+    
+  
+  Show 102550100 entriesSearch:
+    cpggenechrposref_mean_betacomp_mean_betadbetap_rawfdrdirectionsignificant
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+    
+      
+      0
+      1
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+    
+      
+    
+  
+    cpggenechrposref_mean_betacomp_mean_betadbetap_rawfdrdirectionsignificant
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+    
+      
+      0
+      1
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000
+      1.000
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+    
+      
+    
+  
+  No data available in table
+Showing 0 to 0 of 0 entriesPreviousNext
+
+--- shiny errors: 

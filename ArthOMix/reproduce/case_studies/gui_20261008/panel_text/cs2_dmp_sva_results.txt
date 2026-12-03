@@ -1,0 +1,403 @@
+
+  
+    
+    Configuration & sample sizes
+  
+  
+    Model: 
+    Methylation ~ group + 2 surrogate variable(s)
+     (limma moderated t-test, eBayes; bacon-corrected).
+  
+  
+    Sex: 
+    All samples
+     | 
+    Reference: 
+    HC
+     (n=12)
+     | 
+    Comparison: 
+    RA
+     (n=12)
+     | 
+    Total analyzed: 
+    24
+  
+  No covariates selected.
+  
+    Surrogate variables: 
+    2
+    
+  
+  0 probe(s) exceed 20% missing values across samples. 0 probe(s) below the variance threshold (0). Probes tested after QC filters: 485,577 of 485,577.
+
+
+  
+    
+    Genomic inflation diagnostic
+  
+  
+    Genomic inflation factor before bacon (<ce><bb>): 
+    0.74
+  
+  
+    bacon inflation: 
+    0.85
+     | 
+    bacon bias: 
+    -0.119
+     - bacon's own bias/inflation estimates on the corrected test statistics; 1.0 inflation and 0 bias indicate a well-calibrated model.
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    Summary
+  
+  
+    
+      
+        
+          
+            485,577
+            CpGs tested
+          
+          
+            
+          
+        
+      
+      
+        
+          
+            268
+            Significant (FDR + <ce><94><ce><b2>)
+          
+          
+            
+          
+        
+      
+      
+        
+          
+            131
+            Hypermethylated
+          
+          
+            
+          
+        
+      
+      
+        
+          
+            137
+            Hypomethylated
+          
+          
+            
+          
+        
+      
+    
+  
+
+
+  
+    
+    Volcano plot
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    Manhattan plot
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    Top DMPs
+  
+  
+    
+      
+        Rank by
+        
+          
+
+FDRFDR
+          {"plugins":["selectize-plugin-a11y"]}
+        
+      
+    
+    
+      
+        Show top
+        
+          
+
+
+2020
+          {"plugins":["selectize-plugin-a11y"]}
+        
+      
+    
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    <ce><b2>-value distribution (top-ranked CpGs)
+  
+  
+    
+    
+      Loading...
+    
+    
+  
+
+
+  
+    
+    Results table
+  
+  
+    
+      
+      Download filtered CSV
+    
+    
+      
+      Download analysis configuration
+    
+  
+  Show 102550100 entriesSearch:
+    cpggenechrposref_mean_betacomp_mean_betadbetap_rawp_baconfdrdirectionsignificant
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+    
+      
+      152308
+      242626536
+    
+  
+    
+      
+      
+    
+    
+      
+      0.03257
+      0.9453
+    
+  
+    
+      
+      
+    
+    
+      
+      0.02672
+      0.9532
+    
+  
+    
+      
+      
+    
+    
+      
+      -0.3826
+      0.4414
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000002309
+      0.001937
+    
+  
+    
+      
+      
+    
+    
+      
+      4.490e-13
+      0.00002755
+    
+  
+    
+      
+      
+    
+    
+      
+      2.183e-7
+      0.04992
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+    cpggenechrposref_mean_betacomp_mean_betadbetap_rawp_baconfdrdirectionsignificant
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+    
+      
+      152308
+      242626536
+    
+  
+    
+      
+      
+    
+    
+      
+      0.03257
+      0.9453
+    
+  
+    
+      
+      
+    
+    
+      
+      0.02672
+      0.9532
+    
+  
+    
+      
+      
+    
+    
+      
+      -0.3826
+      0.4414
+    
+  
+    
+      
+      
+    
+    
+      
+      0.000002309
+      0.001937
+    
+  
+    
+      
+      
+    
+    
+      
+      4.490e-13
+      0.00002755
+    
+  
+    
+      
+      
+    
+    
+      
+      2.183e-7
+      0.04992
+    
+  
+    
+      
+      
+    
+  
+    
+      
+      
+    
+  
+  cg14075454HLA-DRB1chr6325525150.67250.80240.13000.0000023094.496e-132.183e-7hyperYescg16320888chr6223569720.56490.87560.31070.000011898.399e-110.00002039hyperYescg21610221chr15937224990.14820.1051-0.043080.000013116.836e-100.00008299hypoYescg14422446STOX2chr41848583530.83340.87900.045630.000023836.400e-100.00008299hyperYescg15654485HLA-DRB6chr6325231360.88370.6623-0.22140.000024874.063e-90.0002818hypoYescg25372449HLA-DRB5chr6324903500.67670.4462-0.23050.000030006.731e-90.0003396hypoYescg27524972ARL2BPchr16572796450.084780.06889-0.015890.000032258.162e-90.0003603hypoYescg17712928MAD1L1chr721249740.76220.83250.070270.000032521.534e-90.0001393hyperYescg00440797HLA-DRB5chr6324938730.49110.3047-0.18640.000033569.073e-90.0003671hypoYescg27432699GPN1chr2278734010.90790.92460.016730.000033901.721e-90.0001393hyperYes
+Showing 1 to 10 of 268 entriesPrevious12345<U+2026>27Next
+
+--- shiny errors: 

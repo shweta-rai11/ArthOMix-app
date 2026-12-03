@@ -1,4 +1,4 @@
-## Module 4 (Cross-omics) - MR Evidence sub-module, via testServer():
+## Module 4 (Cross-omics) - MR Convergence sub-module, via testServer():
 ## loading the real precomputed MR-stage instrument results, the upload
 ## paths (MR results + standalone evidence file), the fast-path reuse of
 

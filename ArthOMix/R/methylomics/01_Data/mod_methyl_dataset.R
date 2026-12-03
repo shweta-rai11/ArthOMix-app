@@ -65,6 +65,7 @@ mod_methyl_dataset_ui <- function(id) {
           uiOutput(ns("geo_fetch_status")),
           uiOutput(ns("geo_platform_ui")),
           uiOutput(ns("geo_column_mapping")),
+          uiOutput(ns("geo_import_audit_ui")),
           actionButton(ns("geo_load_btn"), "Load this dataset", icon = icon("upload"), class = "btn-primary btn-sm")
         )
       ),
@@ -105,7 +106,8 @@ mod_methyl_dataset_ui <- function(id) {
         )
       )
     ),
-    uiOutput(ns("load_message"))
+    uiOutput(ns("load_message")),
+    cohort_summary_ui(ns("cohort"))
   )
 }
 
@@ -113,16 +115,18 @@ mod_methyl_dataset_server <- function(id, methyl_dataset) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
+    cohort_summary_server("cohort", reactive(methyl_dataset$sample_sheet))
+
     guess_col <- function(cols, exact, contains = exact, fallback = cols[1]) {
       for (term in exact) {
         hit <- cols[tolower(cols) == tolower(term)]
-        if (length(hit) > 0) return(hit[1])
+        if (length(hit) > 0) return(structure(hit[1], matched = TRUE))
       }
       for (term in contains) {
         hit <- cols[grepl(term, cols, ignore.case = TRUE)]
-        if (length(hit) > 0) return(hit[1])
+        if (length(hit) > 0) return(structure(hit[1], matched = TRUE))
       }
-      fallback
+      structure(fallback, matched = FALSE)
     }
 
     output$array_type_note <- renderUI({
@@ -349,7 +353,7 @@ mod_methyl_dataset_server <- function(id, methyl_dataset) {
                     selected = guess_col(cols, c("sample", "sample_id", "id", "geo_accession", "accession")),
                     selectize = FALSE),
         selectInput(ns("map_group"), "Group / diagnosis column", choices = cols,
-                    selected = guess_col(cols, c("group", "diagnosis", "disease", "condition", "status", "phenotype")),
+                    selected = guess_col(cols, c("group", "diagnosis", "phenotype", "disease", "condition", "status")),
                     selectize = FALSE),
         selectInput(ns("map_sex"), "Sex column (optional)", choices = c("(none)", cols),
                     selected = guess_col(cols, c("sex", "gender"), fallback = "(none)"),
@@ -573,25 +577,61 @@ mod_methyl_dataset_server <- function(id, methyl_dataset) {
       )
     })
 
+    ## Computed once per fetch so the column-mapping UI and the import-audit card below agree on
+    ## which fields were auto-detected, rather than each re-running guess_col() independently.
+    geo_field_guesses <- reactive({
+      em <- geo_expr_meta()
+      req(em); req(!inherits(em, "error"))
+      cols <- colnames(em$meta)
+      list(
+        group = guess_col(
+          cols,
+          exact = c("group", "diagnosis", "disease", "condition", "phenotype"),
+          contains = c("group", "diagnosis", "disease", "condition", "phenotype", "characteristics_ch1")
+        ),
+        sex = guess_col(cols, c("sex", "gender"), fallback = "(none)")
+      )
+    })
+
     output$geo_column_mapping <- renderUI({
       em <- geo_expr_meta()
       req(em); req(!inherits(em, "error"))
       cols <- colnames(em$meta)
       tagList(
         selectInput(ns("geo_map_group"), "Group / diagnosis column", choices = cols,
-                    selected = guess_col(
-                      cols,
-                      exact = c("group", "diagnosis", "disease", "condition", "phenotype"),
-                      contains = c("group", "diagnosis", "disease", "condition", "phenotype", "characteristics_ch1")
-                    ),
+                    selected = geo_field_guesses()$group,
                     selectize = FALSE),
         selectInput(ns("geo_map_sex"), "Sex column (optional)", choices = c("(none)", cols),
-                    selected = guess_col(cols, c("sex", "gender"), fallback = "(none)"),
+                    selected = geo_field_guesses()$sex,
                     selectize = FALSE),
         selectInput(ns("geo_map_batch"), "Batch column (optional)", choices = c("(none)", cols),
                     selected = guess_col(cols, c("batch", "chip", "plate", "slide", "sentrix", "cohort", "dataset"), fallback = "(none)"),
                     selectize = FALSE)
       )
+    })
+
+    ## Import audit: organism/technology/field-detection/duplicate checks, shown before "Load
+    ## this dataset" so the series is inspected before it becomes the active dataset - not only
+    ## discoverable afterward, or not at all (reviewer request, 2026-09-22, re: GSE117769).
+    geo_import_audit <- reactive({
+      em <- geo_expr_meta()
+      req(em); req(!inherits(em, "error"))
+      req(input$geo_map_group)
+      guesses <- geo_field_guesses()
+      build_import_audit(
+        acc = geo_fetch_result()$acc,
+        technology_label = sprintf("Methylation array (%s) - platform %s", em$array_type, em$platform),
+        expr_type_label = "Beta values (0-1)",
+        expr = em$expr, meta = em$meta,
+        group_col = input$geo_map_group,
+        group_detected = isTRUE(attr(guesses$group, "matched")),
+        sex_col = if (!identical(input$geo_map_sex, "(none)")) input$geo_map_sex else NULL,
+        sex_detected = isTRUE(attr(guesses$sex, "matched"))
+      )
+    })
+
+    output$geo_import_audit_ui <- renderUI({
+      import_audit_box(geo_import_audit())
     })
 
     observe({

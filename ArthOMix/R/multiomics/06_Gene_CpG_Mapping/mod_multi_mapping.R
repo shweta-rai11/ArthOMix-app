@@ -3,7 +3,7 @@
 
 mod_multi_mapping_config <- list(
   id = "mapping", title = "Gene–CpG Mapping", icon = "arrows-left-right", group = "Biomarker modeling",
-  description = "Links candidate gene expression to CpG methylation changes, with direction classification and sex-specific analysis."
+  description = "Links candidate gene expression to CpG methylation changes, with direction classification and sex-stratified analysis."
 )
 
 MULTI_MAPPING_COHORTS <- c(
@@ -22,7 +22,7 @@ MCC_BIOMARKER_SOURCES <- c(
   "Custom genes", "Custom CpGs"
 )
 
-MCC_SEX_CHOICES <- c("All (pooled)" = "all", "Female" = "female", "Male" = "male", "Sex-specific (Female and Male separately)" = "sex_specific")
+MCC_SEX_CHOICES <- c("All (pooled)" = "all", "Female" = "female", "Male" = "male", "Sex-stratified (Female and Male separately)" = "sex_specific")
 
 mod_multi_mapping_ui <- function(id) {
   ns <- NS(id)
@@ -466,7 +466,7 @@ mcc_build_live <- function(input, multi_dataset, multi_results) {
     if (is.null(groups) || length(groups) < 2) return(list(ok = FALSE, error = "No usable sex column, or fewer than two sexes represented among matched samples."))
     groups
   } else if (input$sex %in% c("female", "male")) {
-    if (is.null(groups) || !input$sex %in% tolower(names(groups))) return(list(ok = FALSE, error = sprintf("Insufficient matched samples for sex-specific analysis (%s).", input$sex)))
+    if (is.null(groups) || !input$sex %in% tolower(names(groups))) return(list(ok = FALSE, error = sprintf("Insufficient matched samples for sex-stratified analysis (%s).", input$sex)))
     stats::setNames(list(groups[[names(groups)[tolower(names(groups)) == input$sex][1]]]), input$sex)
   } else {
     stats::setNames(list(common), "pooled")

@@ -1,0 +1,67 @@
+List of 22
+ $ mx_dataset-array_type                                : chr "450K"
+ $ mx_dataset-geo_accession                             : chr ""
+ $ mx_dataset-geo_fetch_btn                             : 'shinyActionButtonValue' int 0
+ $ mx_dataset-geo_load_btn                              : 'shinyActionButtonValue' int 0
+ $ mx_dataset-idat_files                                : NULL
+ $ mx_dataset-input_scale                               : chr "beta"
+ $ mx_dataset-load_btn                                  : 'shinyActionButtonValue' int 0
+ $ mx_dataset-load_preloaded_btn                        : 'shinyActionButtonValue' int 0
+ $ mx_dataset-map_batch                                 : chr "dataset"
+ $ mx_dataset-map_group                                 : chr "group"
+ $ mx_dataset-map_id                                    : chr "sample"
+ $ mx_dataset-map_sex                                   : chr "sex"
+ $ mx_dataset-preloaded_choice                          : chr "gse42861_wholeblood"
+ $ mx_dataset-upload_format                             : chr "matrix"
+ $ mx_dataset-upload_preview_meta_table_cell_clicked    : Named list()
+ $ mx_dataset-upload_preview_meta_table_cells_selected  : logi[0 , 0 ] 
+ $ mx_dataset-upload_preview_meta_table_columns_selected: NULL
+ $ mx_dataset-upload_preview_meta_table_rows_all        : int [1:5] 1 2 3 4 5
+ $ mx_dataset-upload_preview_meta_table_rows_current    : int [1:5] 1 2 3 4 5
+ $ mx_dataset-upload_preview_meta_table_rows_selected   : NULL
+ $ mx_dataset-upload_preview_meta_table_search          : chr ""
+ $ mx_dataset-upload_preview_meta_table_state           :List of 5
+  ..$ start  : int 0
+  ..$ length : int 10
+  ..$ order  : list()
+  ..$ search :List of 4
+  .. ..$ search         : chr ""
+  .. ..$ smart          : logi TRUE
+  .. ..$ regex          : logi FALSE
+  .. ..$ caseInsensitive: logi TRUE
+  ..$ columns:List of 5
+  .. ..$ :List of 2
+  .. .. ..$ visible: logi TRUE
+  .. .. ..$ search :List of 4
+  .. .. .. ..$ search         : chr ""
+  .. .. .. ..$ smart          : logi TRUE
+  .. .. .. ..$ regex          : logi FALSE
+  .. .. .. ..$ caseInsensitive: logi TRUE
+  .. ..$ :List of 2
+  .. .. ..$ visible: logi TRUE
+  .. .. ..$ search :List of 4
+  .. .. .. ..$ search         : chr ""
+  .. .. .. ..$ smart          : logi TRUE
+  .. .. .. ..$ regex          : logi FALSE
+  .. .. .. ..$ caseInsensitive: logi TRUE
+  .. ..$ :List of 2
+  .. .. ..$ visible: logi TRUE
+  .. .. ..$ search :List of 4
+  .. .. .. ..$ search         : chr ""
+  .. .. .. ..$ smart          : logi TRUE
+  .. .. .. ..$ regex          : logi FALSE
+  .. .. .. ..$ caseInsensitive: logi TRUE
+  .. ..$ :List of 2
+  .. .. ..$ visible: logi TRUE
+  .. .. ..$ search :List of 4
+  .. .. .. ..$ search         : chr ""
+  .. .. .. ..$ smart          : logi TRUE
+  .. .. .. ..$ regex          : logi FALSE
+  .. .. .. ..$ caseInsensitive: logi TRUE
+  .. ..$ :List of 2
+  .. .. ..$ visible: logi TRUE
+  .. .. ..$ search :List of 4
+  .. .. .. ..$ search         : chr ""
+  .. .. .. ..$ smart          : logi TRUE
+  .. .. .. ..$ regex          : logi FALSE
+  .. .. .. ..$ caseInsensitive: logi TRUE

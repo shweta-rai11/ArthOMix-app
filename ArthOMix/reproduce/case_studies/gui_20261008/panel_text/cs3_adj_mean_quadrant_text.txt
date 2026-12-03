@@ -1,0 +1,26 @@
+
+  
+    
+      Search / label gene(s)
+      
+    
+  
+  
+    
+      
+        
+        PNG
+      
+      
+        
+        PDF
+      
+      
+        
+        SVG
+      
+    
+  
+
+Each point is a gene. This shows an association between methylation and expression change, not causation.
+-0.10-0.050.000.05-4-2024CategoryHypo + UpNot significant<ce><94> DNA methylationTranscriptomic log2 fold change   .cls-0{fill:#000;}  .cls-1{fill:#FFF;}  .cls-2{fill:#F26;}  .cls-3{fill:#D69;}  .cls-4{fill:#BAC;}  .cls-5{fill:#9EF;}  plotly-logomark                        

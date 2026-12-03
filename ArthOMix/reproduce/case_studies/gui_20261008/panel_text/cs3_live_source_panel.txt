@@ -1,0 +1,38 @@
+
+  
+    
+    Data source
+  
+  
+    
+    
+      
+        
+          
+          From the Cross-Omics Dataset tab (my analysis results / uploaded)
+        
+      
+      
+        
+          
+          Use live Transcriptomics/Methylomics session results
+        
+      
+    
+  
+  
+    
+      Transcriptomics DGE run
+      
+        
+RA vs HC (group) adjusted for sexRA vs HC (group) adjusted for sex
+        {"plugins":["selectize-plugin-a11y"]}
+      
+    
+    Methylomics: "RA vs HC (All samples; SVA + bacon)" (latest live DMP run this session).
+    Use live results
+  
+
+--- select html:
+<select id="cx_integration-live_dge_run" class="shiny-input-select shinyjs-resettable selectized shiny-bound-input" data-shinyjs-resettable-id="cx_integration-live_dge_run" data-shinyjs-resettable-type="Select" data-shinyjs-resettable-value="&quot;run2&quot;" tabindex="-1" style="display: none;">
+<option value="run2" selected="selected">RA vs HC (group) adjusted for sex</option></select>

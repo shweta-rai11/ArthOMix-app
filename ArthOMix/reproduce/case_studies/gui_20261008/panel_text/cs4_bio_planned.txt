@@ -1,0 +1,21 @@
+
+  
+    
+      Planned run
+    
+    
+      
+        Blocks: Transcriptomics + Methylomics | Samples: 37 | Outcome: group
+        Components: tuned by perf() (upper bound set above)
+        Feature selection: Manual (set above)
+        Validation: M-fold CV, 5-fold x 5 repeats
+        Scaling: Each block mean-centered, unit variance
+        Sealed hold-out: 20% of matched samples, scored once after modelling
+      
+      
+        
+        Click "Run analysis" (Model tab, left) to compute the Signature/Performance/Stability/Integration/Plots tabs.
+      
+    
+  
+

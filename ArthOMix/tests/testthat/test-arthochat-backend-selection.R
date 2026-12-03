@@ -53,8 +53,8 @@ test_that("with neither key set the backend falls through to ollama or none", {
   })
 })
 
-test_that("the pinned Hugging Face model is Qwen3-8B with a provider suffix", {
-  expect_match(ARTHOCHAT_HF_MODEL, "^Qwen/Qwen3-8B(:[a-z0-9-]+)?$")
+test_that("the pinned Hugging Face model is Qwen3-14B with a provider suffix", {
+  expect_match(ARTHOCHAT_HF_MODEL, "^Qwen/Qwen3-14B(:[a-z0-9-]+)?$")
 })
 
 ## --- Visitor-facing wording (public Hugging Face Space) -------------------------------

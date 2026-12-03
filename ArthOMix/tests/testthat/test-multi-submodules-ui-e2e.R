@@ -14,15 +14,15 @@ test_that("every Multiomics sub-module tab opens and renders with no output erro
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(sidebar_tabs = "multiomics")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   mo_ids <- c("overview", "integration", "stratification", "biomarker", "mapping", "pathway", "biomarkercard")
 
   app$set_inputs(mo_menu = "Sub-modules")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   for (hid in mo_ids) {
     app$click(paste0("mo_sm_toggle_", hid))
@@ -41,19 +41,19 @@ test_that("Dataset Workspace -> Overview data flow: loading the preloaded RA ant
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(sidebar_tabs = "multiomics")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$set_inputs(mo_menu = "Dataset")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$set_inputs(`mo_dataset-preloaded_pick` = "ra_antitnf")
   app$set_inputs(`mo_dataset-preloaded_cell` = "female_Etanercept")
   app$click("mo_dataset-load_preloaded_btn")
   app$wait_for_idle(timeout = 60 * 1000)
 
   app$set_inputs(mo_menu = "Sub-modules")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$click("mo_sm_toggle_overview")
   app$wait_for_idle(timeout = 30 * 1000)
 

@@ -1,0 +1,31 @@
+List of 30
+ $ mo_dataset-add_upload_block_btn: 'shinyActionButtonValue' int 0
+ $ mo_dataset-dataset_source      : chr "upload"
+ $ mo_dataset-geo_autosplit_btn   : 'shinyActionButtonValue' int 0
+ $ mo_dataset-geo_dual_acc_a      : chr ""
+ $ mo_dataset-geo_dual_acc_b      : chr ""
+ $ mo_dataset-geo_dual_btn        : 'shinyActionButtonValue' int 0
+ $ mo_dataset-geo_superseries_acc : chr ""
+ $ mo_dataset-load_preloaded_btn  : 'shinyActionButtonValue' int 0
+ $ mo_dataset-load_table_btn      : 'shinyActionButtonValue' int 0
+ $ mo_dataset-preloaded_cell      : chr "female_Adalimumab"
+ $ mo_dataset-preloaded_pick      : chr "ra_antitnf"
+ $ mo_dataset-table_pick          : chr "Patient sample matching (all 80 patients)"
+ $ mo_dataset-ublock1_label       : chr "Dataset 1"
+ $ mo_dataset-ublock1_long_feature: chr "(none)"
+ $ mo_dataset-ublock1_long_group  : chr "(none)"
+ $ mo_dataset-ublock1_long_sample : chr "(none)"
+ $ mo_dataset-ublock1_long_value  : chr "(none)"
+ $ mo_dataset-ublock1_orient      : chr "features_rows"
+ $ mo_dataset-ublock1_table_shape : chr "wide"
+ $ mo_dataset-ublock1_type        : chr "rnaseq"
+ $ mo_dataset-ublock2_label       : chr "Dataset 2"
+ $ mo_dataset-ublock2_long_feature: chr "(none)"
+ $ mo_dataset-ublock2_long_group  : chr "(none)"
+ $ mo_dataset-ublock2_long_sample : chr "(none)"
+ $ mo_dataset-ublock2_long_value  : chr "(none)"
+ $ mo_dataset-ublock2_meta_file_g2: NULL
+ $ mo_dataset-ublock2_orient      : chr "features_rows"
+ $ mo_dataset-ublock2_table_shape : chr "wide"
+ $ mo_dataset-ublock2_type        : chr "methylation"
+ $ mo_dataset-validate_btn        : 'shinyActionButtonValue' int 0

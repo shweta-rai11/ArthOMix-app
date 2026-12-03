@@ -1,0 +1,193 @@
+
+  
+    
+      SNF Summary
+    
+    
+      
+        Modalities: Dataset 1 + Dataset 2
+        Matched patients: 37
+        Clusters: 2 (manual; sizes: 23/14)
+        K: 11 (manual)
+        Alpha: 0.50 (manual)
+        T: 20 (manual)
+        Random seed: 1
+        Cluster stability: Moderately stable (mean ARI = 0.65 across 20 resamples)
+      
+      
+        
+          
+          Download full results bundle (ZIP)
+        
+      
+    
+  
+
+
+  
+    
+      Actual parameters used
+    
+    
+      
+        Mode: Multi-omics SNF
+        K: 11 (manual)
+        Alpha: 0.50 (manual)
+        T: 20 (manual)
+        Clusters: 2 (manual)
+        Clustering technique: Spectral clustering (SNFtool::spectralClustering)
+        Standardized: TRUE
+      
+    
+  
+
+
+  
+    
+      Cluster summary
+    
+    
+      
+        
+          37
+          Matched patients
+        
+        
+          2
+          Clusters
+        
+        
+          23 (62%)
+          Cluster 1
+        
+        
+          14 (38%)
+          Cluster 2
+        
+      
+    
+  
+
+
+  
+    
+      Patient cluster plot
+    
+    
+      -0.1650-0.1645-0.1640-0.1635-0.1630-0.20.00.2Cluster12Projection of the fused patient similarity networkSpectral dimension 1Spectral dimension 2
+      
+        
+          
+          Download plot (PNG)
+        
+      
+      Spectral embedding of the fused patient similarity network.
+    
+  
+
+
+  
+    
+      Cluster heatmap
+    
+    
+      Dataset 1: ACADMDataset 1: AKAP5Dataset 1: ALG1Dataset 1: ARFGAP3Dataset 1: B4GALT3Dataset 1: BAATDataset 1: BST2Dataset 1: C21ORF66Dataset 1: C8ORF83Dataset 1: CCDC61Dataset 1: CCNB1IP1Dataset 1: CDC45LDataset 1: CHID1Dataset 1: CIDEADataset 1: CRYBB1Dataset 1: DCP1BDataset 1: DNAJC5GDataset 1: DNMT3ADataset 1: DYNLL1Dataset 1: FADS2Dataset 1: FAM150BDataset 1: FAM19A1Dataset 1: FARS2Dataset 1: FMO2Dataset 1: GALNT5Dataset 2: cg00814218Dataset 2: cg01086868Dataset 2: cg03276920Dataset 2: cg04395006Dataset 2: cg04595393Dataset 2: cg06269080Dataset 2: cg06932384Dataset 2: cg08061367Dataset 2: cg08102564Dataset 2: cg08248532Dataset 2: cg08950364Dataset 2: cg10428917Dataset 2: cg12586718Dataset 2: cg13041595Dataset 2: cg14314451Dataset 2: cg15250633Dataset 2: cg17571554Dataset 2: cg19235645Dataset 2: cg19300401Dataset 2: cg21398507Dataset 2: cg22527791Dataset 2: cg23892766Dataset 2: cg24638356Dataset 2: cg25664050Dataset 2: cg26936230-303Z-scorePatients (ordered by cluster)Dataset 1Dataset 2
+      
+        
+          
+          Download plot (PNG)
+        
+      
+      Top-variance features per modality, used to build the similarity network, ordered by cluster.
+    
+  
+
+
+  
+    
+      Fused similarity network
+    
+    
+      0.10.20.30.40.5Fusedaffinity
+      
+        
+          
+          Download plot (PNG)
+        
+      
+      
+        Inspect one modality's own network
+        
+          
+Dataset 1Dataset 1
+          {"plugins":["selectize-plugin-a11y"]}
+        
+      
+      0.0020.0040.0060.008Fusedaffinity
+      
+        
+          
+          Download plot (PNG)
+        
+      
+    
+  
+
+
+  
+    
+      Modality contribution
+    
+    
+      Normalized Mutual Information between each modality's network and the fused network (SNFtool::concordanceNetworkNMI).
+      0.000.250.500.751.00Dataset 2Dataset 1Modality contribution (SNFtool::concordanceNetworkNMI)Concordance with fused network (NMI)
+      
+        
+          
+          Download plot (PNG)
+        
+      
+      
+  
+    blockconcordance_with_fused
+  Dataset 10.1306747694100945Dataset 20.02904994063160837
+
+    
+  
+
+
+  
+    
+      Cluster quality (candidate cluster counts)
+    
+    
+      3454Eigen-gap 2nd bestEigen-gap bestRotation cost 2nd bestRotation cost best012345Candidate number of clusters
+      
+        
+          
+          Download plot (PNG)
+        
+      
+    
+  
+
+
+  
+    
+      Patient-to-cluster assignments
+    
+    
+      Show 10152550100 entriesSearch:
+  
+    patient_idcluster
+  NC0011NC0032NC0051NC0101NC0111NC0421NC0501NC0551NC0621NC0631NC1801NC1981NC2111NC2301NC2311
+Showing 1 to 15 of 37 entriesPrevious123Next
+      
+        
+          
+          Download cluster assignments (CSV)
+        
+      
+    
+  
+

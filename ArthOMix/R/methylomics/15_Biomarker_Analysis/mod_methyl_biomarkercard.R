@@ -1426,7 +1426,7 @@ bc_section_sex_specific <- function(d, plot_tag) {
              else "Sex-stratified pipeline results are not both available for this CpG."
 
   div(class = "card",
-      div(class = "card-title", icon("venus-mars"), "Sex-Specific Evidence"),
+      div(class = "card-title", icon("venus-mars"), "Sex-Stratified Evidence"),
       p(class = "submodule-desc", "\"Your data\" rows are unadjusted - not comparable to pipeline FDR."),
       div(class = "empty-note", icon("circle-info"), tags$b(verdict)),
       DT::datatable(all_df, rownames = FALSE, options = list(dom = "t", paging = FALSE), class = "stripe hover compact"),
@@ -1514,7 +1514,7 @@ bc_section_evidence_summary <- function(d, ext = NULL) {
     c("User dataset significant (FDR/P <= 0.05)", if (user_sig) "Yes" else "No"),
     c("Gene association", if (gene_assoc) "Yes" else "No"),
     c("CpG island / regulatory annotation", if (island_reg) "Yes" else "No"),
-    c("Sex-specific evidence (both sexes tested)", if (sex_specific) "Yes" else "No"),
+    c("Sex-stratified evidence (both sexes tested)", if (sex_specific) "Yes" else "No"),
     c("Independent EWAS replication (EWAS Catalog / EWAS Atlas)", ewas_repl),
     c("RA evidence", ra_evid),
     c("Pathway association (KEGG / Reactome)", pathway_assoc),

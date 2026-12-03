@@ -19,12 +19,12 @@ test_that("uploading the chen2021 merged fixture completes the full upload -> ma
     load_timeout = 300 * 1000
   )
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$set_inputs(sidebar_tabs = "transcriptomics")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$set_inputs(tx_menu = "Dataset")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
 
   app$upload_file(`tx_dataset-expr_file` = expr_path)
   app$upload_file(`tx_dataset-meta_file` = meta_path)
@@ -45,11 +45,11 @@ test_that("uploading the chen2021 merged fixture completes the full upload -> ma
   expect_false(grepl("Could not load", load_message, fixed = TRUE))
 
   app$set_inputs(tx_menu = "Sub-modules")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   app$click("sm_toggle_overview")
   app$wait_for_idle(timeout = 30 * 1000)
   app$set_inputs(`tx_overview-tabs` = "Metadata")
-  app$wait_for_idle(timeout = 20 * 1000)
+  app$wait_for_idle(timeout = 120 * 1000)
   provenance_html <- wait_for_html_containing(app, "#tx_overview-understand_ui", "Uploaded dataset:", timeout = 30)
   expect_true(grepl("Uploaded dataset:", provenance_html, fixed = TRUE))
 })

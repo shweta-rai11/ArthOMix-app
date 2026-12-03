@@ -55,18 +55,6 @@ home_meta_chip <- function(icn, label, value) {
   )
 }
 
-home_hero_flow_step <- function(n, icn, title, blurb) {
-  div(
-    class = "home-hero-flow-step",
-    div(class = "home-hero-flow-num", n),
-    div(
-      class = "home-hero-flow-body",
-      div(class = "home-hero-flow-title", icon(icn), title),
-      p(class = "home-hero-flow-blurb", blurb)
-    )
-  )
-}
-
 home_hero_pill <- function(label, query = label) {
   tags$a(
     label, href = "#", class = "home-hero-pill",
@@ -914,10 +902,14 @@ homeUI <- function() {
         class = "home-hero-grid",
       div(
         class = "home-hero-content",
-        span(
-          class = "home-hero-eyebrow",
-          tags$span(class = "home-hero-live-dot"),
-          "Omics biomarker discovery platform"
+        div(
+          class = "home-hero-brand-row",
+          tags$img(src = "arthomix-logo.png", alt = "ArthOMix", class = "home-hero-logo"),
+          span(
+            class = "home-hero-eyebrow",
+            tags$span(class = "home-hero-live-dot"),
+            "Omics biomarker discovery platform"
+          )
         ),
         h1(class = "home-hero-title", home_hero_title_words("From raw omics data to potential biomarkers.")),
         p(
@@ -926,6 +918,7 @@ homeUI <- function() {
         ),
         div(
           class = "home-hero-actions",
+          actionButton("home_start_analysis", tagList(icon("play"), "Start an analysis"), class = "btn btn-primary"),
           actionButton("home_browse_modules", tagList(icon("table-cells-large"), "Explore Modules"), class = "btn btn-default"),
           if (ARTHOMIX_CHAT_ENABLED) tags$a(icon("comments"), " Ask ArthOChat", href = "#", class = "btn btn-default", onclick = ARTHOCHAT_DRAWER_OPEN_JS)
         ),
@@ -942,19 +935,15 @@ homeUI <- function() {
         div(
           class = "home-hero-meta-row",
           home_meta_chip("layer-group", "Omics coverage", "Transcriptomics • Methylomics • Cross-Omics • Multi-omics"),
-          home_meta_chip("sliders", "Analysis design", "Sex-stratified • Sex-specific • Sex-pooled"),
+          home_meta_chip("sliders", "Analysis design", "Sex-stratified • Sex-adjusted (pooled) • Sex-interaction"),
           home_meta_chip("file-csv", "Accepted data", "CSV, RDS file formats.")
         )
       ),
-      div(
-        class = "home-hero-flow",
-        home_hero_flow_step("1", "layer-group", "Pick a module layer",
-          "Transcriptomics, methylomics and integrated."),
-        home_hero_flow_step("2", "route", "Run the analysis",
-          "Analysis based on modules."),
-        home_hero_flow_step("3", "flask-vial", "Identify potential biomarkers",
-          "To validated potential biomarker for wet-lab follow-up.")
-      )
+      ## Seven-step "Start an analysis" tracker (R/workflow_guide.R), rendered in the hero's flow-step cards.
+      ## An html output (what uiOutput() builds) that starts with the static not-started state, so it
+      ## shows before the server's first flush; uiOutput() itself drops initial children.
+      div(id = "wf_home_tracker", class = "home-hero-flow wf-tracker shiny-html-output",
+          wf_home_tracker_ui(1L, integer(0), FALSE))
       ),
       tags$script(HTML(
         "$(function(){
@@ -985,6 +974,20 @@ homeUI <- function() {
       )
     ),
     div(
+      class = "home-sexdesign-band",
+      div(
+        class = "page-header",
+        h2("Sex is a design choice here, not an afterthought"),
+        p("Every comparison can be run three ways. Load a dataset and its Dataset tab shows the sample counts per sex, per group, and warns before you commit to a design if a stratum is too small.")
+      ),
+      div(
+        class = "home-features-grid",
+        home_feature_card("scale-balanced", "Sex-adjusted (pooled)", "All samples in one model, adjusted for sex."),
+        home_feature_card("venus-mars", "Sex-stratified", "The same comparison run separately in each sex, so you can compare the two."),
+        home_feature_card("code-compare", "Sex-interaction", "A formal test of whether the disease effect differs between the sexes - a diagnosis-by-sex interaction model.")
+      )
+    ),
+    div(
       class = "home-features-section",
       tags$canvas(id = "home_features_canvas", class = "home-features-canvas", `aria-hidden` = "true"),
       div(
@@ -997,7 +1000,7 @@ homeUI <- function() {
         home_feature_card("route", "Multiple analysis",
           "From raw data to potential biomarkers, feature selection, diagnostic modeling, and biological interpretation within one analytical workflow."),
         home_feature_card("sliders", "Flexible, study-aware analysis",
-          "Run sex-stratified, sex-specific, or sex-pooled analysis based on the research design."),
+          "Run sex-stratified, sex-adjusted (pooled) or sex-interaction analysis based on the research design."),
         if (ARTHOMIX_CHAT_ENABLED) home_feature_card("comments", "Analysis-grounded AI assistant",
           "Struggling with a basic concept? Learn while analysing and interpret biological findings with responses grounded in your analysis.",
           kicker = "ArthOChat, grounded in your data"),
@@ -1026,8 +1029,8 @@ homeUI <- function() {
         "Yes - use the upload option to upload your own data. This is a public server, so please upload only de-identified data and never identifiable patient information."
       ),
       home_faq_item(
-        "Can I perform pooled and sex-specific analyses?",
-        "Yes. It can perform sex specific analysis and all the results are downloadable in CSV or PNG file format."
+        "Can I perform pooled, sex-stratified and sex-interaction analyses?",
+        "Yes. Every comparison can be run sex-adjusted (pooled), sex-stratified or with a formal sex-interaction test, and all the results are downloadable in CSV or PNG file format."
       ),
       home_faq_item(
         "What data does ArthOMix provide?",
@@ -1140,12 +1143,36 @@ submoduleCardUI <- function(cfg, id_prefix = "") {
         id = paste0(id_prefix, "sm_toggle_", cfg$id), type = "button",
         class = "btn sm-toggle-btn action-button",
         span(id = paste0(id_prefix, "smstate_", cfg$id), "Add")
-      )
+      ),
+      ## Filled in by the server with the module's workflow status and, when locked, the reason.
+      div(id = paste0(id_prefix, "smreason_", cfg$id), class = "sm-card-reason")
     )
   )
 }
 
-build_submodule_grid <- function(modules = TX_MODULES, group_order = SUBMODULE_GROUP_ORDER, group_blurb = SUBMODULE_GROUP_BLURB, id_prefix = "") {
+## `step_map` switches the grouping key from config$group to the workflow step, with the WF_STEPS
+## labels as headers and their blurbs as descriptions. Only Transcriptomics passes one; the other
+## layers keep their config$group grouping untouched. A module that appears in two steps is carded
+## once, under its primary (non-alias) step, because a second card would duplicate smcard_<id>.
+build_submodule_grid <- function(modules = TX_MODULES, group_order = SUBMODULE_GROUP_ORDER, group_blurb = SUBMODULE_GROUP_BLURB, id_prefix = "", step_map = NULL) {
+  if (!is.null(step_map)) {
+    primary <- Filter(function(e) !e$alias, step_map)
+    step_of <- vapply(primary, `[[`, integer(1), "step")
+    names(step_of) <- vapply(primary, `[[`, character(1), "id")
+    steps <- sort(unique(unname(step_of)))
+    return(tagList(lapply(steps, function(n) {
+      ids <- names(step_of)[step_of == n]
+      mods <- Filter(function(m) m$config$id %in% ids, modules)
+      if (!length(mods)) return(NULL)
+      st <- WF_STEPS[[n]]
+      tagList(
+        div(class = "sm-group-header",
+            h4(sprintf("Step %d \u00b7 %s", n, st$label)),
+            p(class = "sm-group-blurb", st$blurb)),
+        div(class = "sm-grid", lapply(mods, function(m) submoduleCardUI(m$config, id_prefix)))
+      )
+    })))
+  }
   by_group <- split(modules, vapply(modules, function(m) m$config$group %||% "Data", character(1)))
   groups <- intersect(group_order, names(by_group))
   tagList(
@@ -1162,31 +1189,40 @@ build_submodule_grid <- function(modules = TX_MODULES, group_order = SUBMODULE_G
   )
 }
 
-TRANSCRIPTOMICS_SIDEBAR_NAV <- list(
-  list(id = "dataset", label = "Datasets", icon = "database", match = "Dataset"),
-  list(id = "submodules", label = "Sub-modules", icon = "layer-group", match = "Sub-modules")
-)
-
 transcriptomicsUI <- function() {
   fluidRow(
     column(3, div(class = "omics-sidebar-col", omics_sidebar(
-      "transcriptomics", "Transcriptomics", TRANSCRIPTOMICS_SIDEBAR_NAV,
+      "transcriptomics", "Transcriptomics", NULL,
       extra_sidebar_content = uiOutput("tx_sidebar_arthochat_hint"),
-      dynamic_nav_output_id = "tx_sidebar_dynamic_nav"
+      dynamic_nav_output_id = "tx_sidebar_dynamic_nav",
+      server_nav = TRUE
     ))),
     column(
       9,
       div(
-        class = "page-header page-header-tight",
+        class = "page-header page-header-tight page-header-crumbed",
         div(class = "page-header-pattern"),
-        h2(icon("dna"), " Transcriptomics"),
-        uiOutput("tx_page_subtitle")
+        ## The breadcrumb replaces the bare page title; the output id is unchanged so nothing
+        ## that already points at this slot has to move.
+        uiOutput("tx_page_subtitle"),
+        uiOutput("tx_settings_banner")
       ),
+      ## The guide's controls sit under the navbar and breadcrumb rather than above them, but still
+      ## outside the tabset: the guide walks the user from tab to tab, so Back / Continue / Run have
+      ## to stay on screen while it does.
+      uiOutput("wf_bar"),
       div(
-        class = "tx-menu-wrap",
+        ## type = "hidden" keeps the tabset (and every insertTab / removeTab / updateTabsetPanel
+        ## call against it) working while taking the duplicate horizontal strip off the page;
+        ## the sidebar is the only in-page navigation. Verified on Shiny 1.13.0.
+        class = "tx-menu-wrap tx-menu-hidden",
         tabsetPanel(
-          id = "tx_menu", type = "tabs",
+          id = "tx_menu", type = "hidden",
           tabPanel("Dataset", br(), mod_dataset_ui("tx_dataset")),
+          ## The guided setup, on its own page instead of a strip above the navbar. uiOutput("wf_bar")
+          ## keeps its id, so every existing step, control and test still works - only its place on
+          ## the page changed.
+          tabPanel("Custom Analysis Design", br(), uiOutput("wf_design_intro")),
           tabPanel(
             "Sub-modules", br(),
             div(
@@ -1198,7 +1234,7 @@ transcriptomicsUI <- function() {
                 textInput("sm_search", NULL, placeholder = "Filter sub-modules by name...", width = "260px")
               )
             ),
-            build_submodule_grid()
+            build_submodule_grid(step_map = TX_STEP_MAP)
           )
         )
       )
@@ -1215,31 +1251,36 @@ MX_SUBMODULE_GROUP_BLURB <- c(
   "Interpretation" = "Profile a single candidate biomarker in depth."
 )
 
-METHYLOMICS_SIDEBAR_NAV <- list(
-  list(id = "dataset", label = "Dataset", icon = "database", match = "Dataset"),
-  list(id = "submodules", label = "Sub-modules", icon = "layer-group", match = "Sub-modules")
-)
-
 methylomicsUI <- function() {
   fluidRow(
     column(3, div(class = "omics-sidebar-col", omics_sidebar(
-      "methylomics", "Methylomics", METHYLOMICS_SIDEBAR_NAV,
+      "methylomics", "Methylomics", NULL,
       extra_sidebar_content = uiOutput("mx_sidebar_arthochat_hint"),
-      dynamic_nav_output_id = "mx_sidebar_dynamic_nav"
+      dynamic_nav_output_id = "mx_sidebar_dynamic_nav",
+      server_nav = TRUE
     ))),
     column(
       9,
       div(
-        class = "page-header page-header-tight",
+        class = "page-header page-header-tight page-header-crumbed",
         div(class = "page-header-pattern"),
-        h2(icon("circle-nodes"), " Methylomics"),
-        uiOutput("mx_page_subtitle")
+        ## The breadcrumb replaces the bare page title, same as Transcriptomics.
+        uiOutput("mx_page_subtitle"),
+        uiOutput("mx_settings_banner")
       ),
+      ## Mirrors transcriptomics' uiOutput("wf_bar"): the guide's own controls for a Methylomics
+      ## session, placed above the tabset so they stay on screen across every tab it walks through.
+      uiOutput("mx_wf_bar"),
       div(
-        class = "tx-menu-wrap",
+        ## type = "hidden" keeps the tabset working while taking the duplicate horizontal strip off
+        ## the page; the sidebar is the only in-page navigation, same as Transcriptomics.
+        class = "tx-menu-wrap tx-menu-hidden",
         tabsetPanel(
-          id = "mx_menu", type = "tabs",
+          id = "mx_menu", type = "hidden",
           tabPanel("Dataset", br(), mod_methyl_dataset_ui("mx_dataset")),
+          ## Mirrors transcriptomics' "Custom Analysis Design" tab: the entry point into "Start an
+          ## analysis" and, once set up, a revisitable summary with its own preset picker.
+          tabPanel("Custom Analysis Design", br(), uiOutput("mx_design_intro")),
           tabPanel(
             "Sub-modules", br(),
             div(
@@ -1267,6 +1308,8 @@ CX_SUBMODULE_GROUP_BLURB <- c(
 
 CROSSOMICS_SIDEBAR_NAV <- list(
   list(id = "dataset", label = "Dataset", icon = "database", match = "Dataset"),
+  list(id = "design", label = "Custom Analysis Design", icon = "compass-drafting",
+       match = "Custom Analysis Design", extra_class = "sidebar-design-item"),
   list(id = "submodules", label = "Sub-modules", icon = "layer-group", match = "Sub-modules")
 )
 
@@ -1286,10 +1329,15 @@ crossomicsUI <- function() {
         uiOutput("cx_page_subtitle")
       ),
       div(
-        class = "tx-menu-wrap",
+        ## type = "hidden" keeps the tabset working while taking the duplicate horizontal strip off
+        ## the page; the sidebar is the only in-page navigation, same as Transcriptomics/Methylomics.
+        class = "tx-menu-wrap tx-menu-hidden",
         tabsetPanel(
-          id = "cx_menu", type = "tabs",
+          id = "cx_menu", type = "hidden",
           tabPanel("Dataset", br(), mod_cross_dataset_ui("cx_dataset")),
+          ## No dependency graph or presets exist for Cross-Omics yet, so this is a plain checklist
+          ## of its own sub-modules rather than transcriptomics' step-ordered pipeline picker.
+          tabPanel("Custom Analysis Design", br(), uiOutput("cx_design_intro")),
           tabPanel(
             "Sub-modules", br(),
             div(
@@ -1318,6 +1366,8 @@ MULTI_SUBMODULE_GROUP_BLURB <- c(
 
 MULTIOMICS_SIDEBAR_NAV <- list(
   list(id = "dataset", label = "Dataset Workspace", icon = "database", match = "Dataset"),
+  list(id = "design", label = "Custom Analysis Design", icon = "compass-drafting",
+       match = "Custom Analysis Design", extra_class = "sidebar-design-item"),
   list(id = "submodules", label = "Sub-modules", icon = "layer-group", match = "Sub-modules")
 )
 
@@ -1337,10 +1387,15 @@ multiomicsUI <- function() {
         uiOutput("mo_page_subtitle")
       ),
       div(
-        class = "tx-menu-wrap",
+        ## type = "hidden" keeps the tabset working while taking the duplicate horizontal strip off
+        ## the page; the sidebar is the only in-page navigation, same as Transcriptomics/Methylomics.
+        class = "tx-menu-wrap tx-menu-hidden",
         tabsetPanel(
-          id = "mo_menu", type = "tabs",
+          id = "mo_menu", type = "hidden",
           tabPanel("Dataset", br(), mod_multi_dataset_ui("mo_dataset")),
+          ## No dependency graph or presets exist for Multi-Omics yet, so this is a plain checklist
+          ## of its own sub-modules rather than transcriptomics' step-ordered pipeline picker.
+          tabPanel("Custom Analysis Design", br(), uiOutput("mo_design_intro")),
           tabPanel(
             "Sub-modules", br(),
             div(

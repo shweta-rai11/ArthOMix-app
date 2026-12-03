@@ -1,0 +1,140 @@
+
+  
+    
+      Actual parameters used
+    
+    
+      
+        Components: 1 (Component number 1 chosen by perf() (choice.ncomp on the weighted-vote balanced error rate of a non-sparse block.plsda, 5-fold x 5, max.dist).)
+        keepX - Transcriptomics: 20 | Methylomics: 20
+        Prediction distance: max.dist
+        Validation: Mfold, 5-fold x 5 repeat(s)
+        Reported error rates and AUROC: Repeated cross-validation (perf on the final feature counts)
+      
+    
+  
+
+
+  
+    
+      Cross-validated performance (held-out folds only - never training performance)
+    
+    
+      
+        
+          0.235
+          Balanced error rate (BER)
+        
+        
+          0.232
+          Overall error rate
+        
+      
+      0.000.250.500.751.00NCOverall errorOverall BERSScOverallPer-classError rate (cross-validated, comp 1, max.dist)
+      
+        
+          
+          Download plot (PNG)
+        
+      
+      AUROC (pooled out-of-fold predictions, per-fold refits; DeLong 95% CI)
+      
+  
+    comparisonAUCci_loci_hinfoldsrepeatsnested_keepX_tuning
+  NC vs SSc0.90833333333333330.808648294241153413155false
+
+    
+  
+
+
+  
+    
+      Cross-validated ROC (pooled out-of-fold predictions)
+    
+    
+      AUC = 0.9425-fold pooled out-of-fold, n = 310.000.250.500.751.000.000.250.500.751.00Cross-validated ROC: SSc vs. NC1 - Specificity (false positive rate)Sensitivity (true positive rate)
+      
+        
+          
+          Download plot (PNG)
+        
+      
+    
+  
+
+
+  
+    
+      Sealed hold-out evaluation (samples never seen during selection, tuning or CV)
+    
+    
+      31 training samples were used for selection and cross-validation; 6 samples (20%) were sealed and scored once with the final model.
+      
+        
+          0.667
+          AUROC
+        
+        
+          0.01-1.00
+          95% CI (DeLong)
+        
+        
+          0.167
+          Balanced error rate
+        
+        
+          6
+          Samples scored
+        
+      
+      
+        
+         
+        The confidence interval includes 0.5 - performance is not distinguishable from chance on these samples.
+      
+      Classes: NC = 3, SSc = 3. Positive class for the score: SSc. Prediction distance: max.dist.
+    
+  
+
+
+  
+    
+      Reproducibility - parameters actually used
+    
+    
+      
+  
+    ParameterValue
+  Data sourceActive Multi-Omics Dataset (Dataset 1 + Dataset 2)Samples analyzed (matched)31Outcome classesNC, SScNumber of components (ncomp)1keepX (Transcriptomics)20keepX (Methylomics)20Design (Transcriptomics <-> Methylomics)0.10Prediction distancemax.distValidation methodMfoldCV folds5CV repeats5Random seed1PreprocessingVariance prefilter before cross-validation (Transcriptomics <= 5,000 features, Methylomics <= 5,000 features); each block mean-centered and scaled to unit variance inside DIABLO.
+
+      
+        
+          
+          Download model parameters (CSV)
+        
+        
+          
+          Download matched sample list (CSV)
+        
+        
+          
+          Download performance table (CSV)
+        
+      
+    
+  
+
+
+  
+    
+      Software versions
+    
+    
+      
+  
+    PackageVersion
+  mixOmics6.37.0SNFtool2.3.1MOFA21.16.0reticulate1.44.1limma3.62.2sva3.54.0clusterProfiler4.14.6ReactomePA1.50.0fgsea1.32.4org.Hs.eg.db3.20.0
+
+    
+  
+

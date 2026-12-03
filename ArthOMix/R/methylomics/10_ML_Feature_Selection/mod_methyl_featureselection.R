@@ -457,7 +457,7 @@ methyl_fs_validate_frozen <- function(X, y, classifier = "glm", k = 5, repeats =
   fit <- tryCatch(caret::train(x = as.data.frame(X), y = y, method = method, trControl = ctrl, metric = "ROC"),
                    error = function(e) validate(need(FALSE, paste("Validation model failed to fit:", conditionMessage(e)))))
   preds <- fit$pred
-  roc_obj <- tryCatch(pROC::roc(preds$obs, preds[[levels(y)[2]]], quiet = TRUE), error = function(e) NULL)
+  roc_obj <- tryCatch(pROC::roc(preds$obs, preds[[levels(y)[2]]], levels = levels(y), direction = "<", quiet = TRUE), error = function(e) NULL)
   list(fit = fit, mean_auc = suppressMessages(tryCatch(as.numeric(pROC::auc(roc_obj)), error = function(e) NA_real_)),
        roc = roc_obj, resample_results = fit$resample)
 }
@@ -490,7 +490,7 @@ methyl_fs_validate_nested <- function(beta_mat, m_mat, y, uni_params, lasso_para
       if (is.null(fit)) next
       prob <- tryCatch(stats::predict(fit, newdata = as.data.frame(Xte[, panel_ids, drop = FALSE]), type = "prob"), error = function(e) NULL)
       if (is.null(prob)) next
-      roc_obj <- tryCatch(pROC::roc(y_te, prob[[levels(yf)[2]]], quiet = TRUE), error = function(e) NULL)
+      roc_obj <- tryCatch(pROC::roc(y_te, prob[[levels(yf)[2]]], levels = levels(yf), direction = "<", quiet = TRUE), error = function(e) NULL)
       auc_i <- if (!is.null(roc_obj)) as.numeric(pROC::auc(roc_obj)) else NA_real_
       per_fold[[length(per_fold) + 1]] <- data.frame(repeat_i = rep_i, fold = fi, n_panel = length(panel_ids), auc = auc_i)
     }

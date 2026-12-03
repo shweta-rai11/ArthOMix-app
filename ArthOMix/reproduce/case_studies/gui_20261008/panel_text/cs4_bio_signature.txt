@@ -1,0 +1,31 @@
+
+  
+    20
+    Transcriptomic features selected
+  
+  
+    20
+    Methylomic features selected
+  
+  
+    1
+    Components
+  
+  
+    31
+    Samples
+  
+
+
+  
+    
+    Download signature (CSV)
+  
+
+Show 10152550100 entriesSearch:
+    omicsfeaturecomponentloadingrank_within_blockselection_frequencystability_category
+  
+    omicsfeaturecomponentloadingrank_within_blockselection_frequencystability_category
+  
+  Methylomicscg1563688710.584684188113893211StableMethylomicscg122975901-0.540604690372807921StableMethylomicscg138775021-0.312489480859238730.8400000000000001StableMethylomicscg1129130510.255539193622562740.76Moderately stableMethylomicscg094127281-0.20027153457357250.72Moderately stableMethylomicscg0844653910.184624360618663660.76Moderately stableMethylomicscg1517378010.174020765328208770.6799999999999999Moderately stableMethylomicscg1739914310.154780502933200480.6799999999999999Moderately stableMethylomicscg222222811-0.127253373726786190.52Moderately stableMethylomicscg0215672310.106737178177335100.48Low stabilityMethylomicscg1141732310.09843137133716795110.5599999999999999Moderately stableMethylomicscg071103561-0.09757873776972312120.56Moderately stableMethylomicscg205632691-0.09352642354318653130.6Moderately stableMethylomicscg1011133510.08649356903637846140.64Moderately stableMethylomicscg2421545910.06221109074077725150.4Low stability
+Showing 1 to 15 of 40 entriesPrevious123Next

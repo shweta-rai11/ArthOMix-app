@@ -340,6 +340,7 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
     })
 
     preloaded_results_val <- reactiveVal(NULL)
+    preloaded_run_source_val <- reactiveVal(NULL)
     observeEvent(input$preloaded_run, {
       req(length(input$preloaded_selected) > 0)
       choices <- input$preloaded_selected
@@ -355,11 +356,22 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
         if (isTRUE(out[[i]]$ok)) out[[i]]$value$label else out[[i]]$label
       }, character(1))
       preloaded_results_val(out)
+      preloaded_run_source_val(dataset$source_type)
     }, ignoreInit = TRUE)
     preloaded_results <- function() preloaded_results_val()
 
+    ## Preprocessing results (and the "activate as active dataset" cache) belong to whichever
+    ## data source was active when "Preprocess" was clicked. If the user switches Upload/GEO/
+    ## Preloaded on the Dataset tab afterwards, drop the cache so the old source's results can't
+    ## keep rendering - or be activated - under the new source's panel.
+    observeEvent(dataset$source_type, {
+      preloaded_results_val(NULL)
+      preloaded_run_source_val(NULL)
+    }, ignoreInit = TRUE)
+
     output$preloaded_status_ui <- renderUI({
-      if (is.null(input$preloaded_run) || input$preloaded_run == 0) {
+      run_is_stale <- !identical(preloaded_run_source_val(), dataset$source_type)
+      if (is.null(input$preloaded_run) || input$preloaded_run == 0 || run_is_stale) {
         msg <- if (dataset$source_type %in% c("geo", "uploaded")) {
           "Click \"Preprocess\" to run it on the currently loaded dataset."
         } else {

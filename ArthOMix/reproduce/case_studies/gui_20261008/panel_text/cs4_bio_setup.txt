@@ -1,0 +1,70 @@
+
+  
+   
+  Active Multi-Omics Dataset from the Dataset Workspace tab (source: upload).
+
+
+  
+   Cohort Harmonisation hasn't been run on this dataset, so readiness, identifier audit and phenotype classification aren't available here. Run it first (Sub-modules > Cohort Harmonisation).
+
+== block roles
+
+  Transcriptomics block
+  
+    
+Dataset 1Dataset 1
+    {"plugins":["selectize-plugin-a11y"]}
+  
+
+
+  Methylomics block
+  
+    
+Dataset 2Dataset 2
+    {"plugins":["selectize-plugin-a11y"]}
+  
+
+== outcome
+
+  Outcome variable
+  
+    
+
+
+
+
+
+
+
+
+
+
+
+
+groupgroupsamplegsm_exptitlegroupsexageraceplatformdatasetsuperseriessex_sourcegsm_methin_expressionin_methylation
+    {"plugins":["selectize-plugin-a11y"]}
+  
+
+
+  Classes to include
+  
+    
+NC (n=19)SSc (n=18)NC (n=19)SSc (n=18)
+    {"plugins":["selectize-plugin-a11y"]}
+  
+
+== feature filter
+
+  Max transcriptomic features (variance-ranked)
+  
+
+
+  Max methylomic features (variance-ranked)
+  
+
+== data check
+
+  
+    CheckStatus
+  TranscriptomicsAvailable (37 samples x 5,000 features)MethylomicsAvailable (37 samples x 5,000 features)Matched samples37Outcome2 classes (n = 37 matched)Missing valuesAcceptable (0.0% missing)DIABLO eligibilityReady
+

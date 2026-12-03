@@ -1,8 +1,8 @@
 ## R/crossomics/04_Cross_Omics_MR/mod_cross_mr_stage.R
-## MR Evidence: viewer/classifier for externally-run single-instrument mQTL-MR results; computes no MR itself.
+## MR Convergence: viewer/classifier for externally-run single-instrument mQTL-MR results; computes no MR itself.
 
 mod_cross_mr_stage_config <- list(
-  id = "mrstage", title = "MR Evidence", icon = "arrow-right-arrow-left", group = "Genetics",
+  id = "mrstage", title = "MR Convergence", icon = "arrow-right-arrow-left", group = "Genetics",
   description = "Loads and classifies already-computed MR/DEG/DMP/DMR/QTL evidence into 5 named convergence categories (DEG-DMP-QTL, DEG-DMR-QTL, DEG-eQTL, DMP-mQTL, DMR-mQTL). Does not compute MR itself - MR is run externally (preloaded pipeline output, or your own upload of already-run results)."
 )
 

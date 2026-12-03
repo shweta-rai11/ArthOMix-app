@@ -2205,7 +2205,7 @@ mod_biomarkercard_server <- function(id, dataset, results) {
                 withSpinner(plotly::plotlyOutput(ns("bmc_dist_plot"), height = "300px"), color = "#2563EB", type = 6)
             )),
             column(6, div(class = "card",
-                div(class = "card-title", icon("venus-mars"), "Sex-Specific Expression"),
+                div(class = "card-title", icon("venus-mars"), "Sex-Stratified Expression"),
                 withSpinner(plotly::plotlyOutput(ns("bmc_sex_dist_plot"), height = "300px"), color = "#2563EB", type = 6)
             ))
           )

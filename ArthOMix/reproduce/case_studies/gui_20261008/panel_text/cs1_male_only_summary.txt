@@ -1,0 +1,25 @@
+
+  Contrast: 
+  RA vs HC (group) (sex = M)
+   (n = 3 vs 8, limma)
+
+
+  Model: 
+  ~0 + group
+  , moderated t-test (limma eBayes, array-quality-weighted) - input was linear-scale normalised expression, log2(x + 1)-transformed before fitting.
+
+
+  14,295
+   genes tested, 
+  22
+   significant at the current cutoffs.
+
+
+  
+   Sensitivity to the fold-change gate at adjusted p < 0.05: 22 genes at |log2FC| > 0.1, 22 at > 0.5, 22 at > 1.0.
+
+
+  1 upregulated
+  21 downregulated
+
+--- shiny errors: 

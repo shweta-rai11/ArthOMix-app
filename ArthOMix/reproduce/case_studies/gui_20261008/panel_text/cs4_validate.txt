@@ -1,0 +1,60 @@
+
+  
+    Dataset 1
+    Samples: 37
+    Features: 20,815
+    
+      
+        
+         
+        Ready
+      
+    
+  
+  
+    Dataset 2
+    Samples: 37
+    Features: 20,000
+    
+      
+        
+         
+        Ready
+      
+    
+  
+
+
+  
+    
+      Export Split Files
+    
+    
+      Download the transcriptomics and methylation layers as separate files, plus the merged sample sheet - useful for re-uploading elsewhere or for Scenario 2 (two-file) loading.
+      
+        
+          
+          expression.csv
+        
+        
+          
+          methylomics.csv
+        
+        
+          
+          sample.csv
+        
+      
+    
+  
+
+
+    OmicsSamplesFeaturesMissing %Zero varianceDuplicate samplesDuplicate features
+  
+    OmicsSamplesFeaturesMissing %Zero varianceDuplicate samplesDuplicate features
+  
+  Dataset 137208150.0%000Dataset 237200000.0%000
+
+
+  Every value above is computed from your actual datasets.
+
