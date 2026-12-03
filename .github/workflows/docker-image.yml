@@ -1,0 +1,55 @@
+name: Docker image
+
+# Builds the image exactly as the README describes (cd ArthOMix; docker build -t arthomix .),
+# starts it and checks that the app answers on port 3838.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ArthOMix/Dockerfile"
+      - "ArthOMix/.dockerignore"
+      - ".github/workflows/docker-image.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      # The base image plus the ~3.7 GB data tree need more than the default free space.
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/.ghcup \
+            /usr/local/share/powershell /usr/local/share/chromium \
+            /usr/local/lib/node_modules || true
+          df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Build (README command)
+        working-directory: ArthOMix
+        run: docker build -t arthomix .
+
+      - name: Run and wait for the app
+        run: |
+          docker run -d --name arthomix -p 3838:3838 arthomix
+          for i in $(seq 1 60); do
+            if curl -fsS -o page.html http://localhost:3838/; then break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' arthomix)" != "true" ]; then
+              echo "container stopped"; docker logs arthomix; exit 1
+            fi
+            sleep 10
+          done
+          test -s page.html || { echo "no answer on port 3838 after 10 minutes"; docker logs arthomix; exit 1; }
+          grep -q "ArthOMix" page.html || { echo "page does not look like the app"; head -c 2000 page.html; exit 1; }
+          grep -q "Sex-interaction" page.html && echo "home page shows the current sex-analysis labels"
+          echo "App answered on port 3838 ($(wc -c < page.html) bytes)"
+
+      - name: Container log
+        if: always()
+        run: docker logs arthomix 2>&1 | tail -60 || true
