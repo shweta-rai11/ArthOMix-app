@@ -50,6 +50,16 @@ docker run --rm -p 3838:3838 arthomix
 
 Then open `http://localhost:3838` in a browser.
 
+The image starts from a published base image that already holds R 4.4.2 and every package in `renv.lock` (built by GitHub Actions from [`ArthOMix/deploy/huggingface/Dockerfile.base`](ArthOMix/deploy/huggingface/Dockerfile.base)), so the build only copies the app and its data and takes minutes. To build the packages from source as well (about two hours):
+
+```sh
+cd ArthOMix
+docker build -t arthomix-base -f deploy/huggingface/Dockerfile.base .
+docker build -t arthomix --build-arg BASE_IMAGE=arthomix-base .
+```
+
+The published base image is `linux/amd64`. On an Apple Silicon Mac add `--platform linux/amd64` to the `docker build` and `docker run` commands; it runs under emulation and is slow. The `Docker image` workflow builds and starts the image with the commands above on every change to the Dockerfile.
+
 ### Local R / renv
 
 ```r
