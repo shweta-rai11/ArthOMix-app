@@ -7,6 +7,8 @@ OUT_DIR <- Sys.getenv(
   "CS_OUT_DIR",
   "reproduce/case_studies/output"
 )
+## Created on first use: the folder is git-ignored, so it does not exist in a fresh clone.
+dir.create(OUT_DIR, recursive = TRUE, showWarnings = FALSE)
 stopifnot(dir.exists(OUT_DIR))
 
 ## One background worker is enough: nothing in these case studies uses the async path.

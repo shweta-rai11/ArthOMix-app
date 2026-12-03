@@ -29,6 +29,8 @@ ArthOMix lets a researcher take omics data — to either uploaded files, fetch G
 
 ## Installation & running
 
+A step-by-step user guide with four tutorials is in [`ArthOMix/docs/USER_GUIDE.md`](ArthOMix/docs/USER_GUIDE.md); every sub-module is described in [`ArthOMix/docs/SUBMODULE_REFERENCE.md`](ArthOMix/docs/SUBMODULE_REFERENCE.md).
+
 ArthOMix is a Shiny web app, not an installable R package. To reproduce it, clone the repo and run it in place with one of the two routes below. It pins its exact dependency set via [`ArthOMix/renv.lock`](ArthOMix/renv.lock) (R 4.4.2) and ships a [`Dockerfile`](ArthOMix/Dockerfile); the dependency stack is Bioconductor-heavy (limma, minfi, mixOmics, WGCNA, SNFtool, MOFA2, and others).
 
 ### Before you start
