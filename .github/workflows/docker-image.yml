@@ -35,7 +35,30 @@ jobs:
         working-directory: ArthOMix
         run: docker build -t arthomix .
 
+      # Every installed package must satisfy the version requirements of the packages
+      # that import it; a mismatch here is what makes library() fail at start-up.
+      - name: Check installed package versions are mutually consistent
+        run: |
+          cat > check.R <<'EOF'
+          ip <- installed.packages()
+          bad <- 0
+          for (p in rownames(ip)) {
+            req <- unlist(strsplit(paste(na.omit(ip[p, c("Depends", "Imports", "LinkingTo")]), collapse = ","), ","))
+            for (r in trimws(gsub("\\s+", " ", req))) {
+              m <- regmatches(r, regexec("^([A-Za-z0-9.]+) ?\\((>=|>|==|<=|<) ?([0-9.-]+)\\)$", r))[[1]]
+              if (length(m) != 4 || m[2] == "R" || !(m[2] %in% rownames(ip))) next
+              have <- package_version(ip[m[2], "Version"])
+              ok <- do.call(m[3], list(have, package_version(m[4])))
+              if (!ok) { bad <- bad + 1; cat(sprintf("MISMATCH: %s %s needs %s %s %s, installed %s\n", p, ip[p, "Version"], m[2], m[3], m[4], have)) }
+            }
+          }
+          cat(nrow(ip), "packages checked,", bad, "mismatches\n")
+          if (bad > 0) quit(status = 1)
+          EOF
+          docker run --rm -v "$PWD/check.R:/tmp/check.R:ro" arthomix Rscript --vanilla /tmp/check.R
+
       - name: Run and wait for the app
+        if: always()
         run: |
           docker run -d --name arthomix -p 3838:3838 arthomix
           for i in $(seq 1 60); do
