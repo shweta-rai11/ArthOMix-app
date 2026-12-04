@@ -96,8 +96,13 @@ test_that("dxm_calibration() produces a monotonic-ish binned calibration table a
 test_that("dxm_overfitting_note() flags a large train-vs-test AUC gap as possible overfitting", {
   note_overfit <- dxm_overfitting_note(train_auc = 0.99, cv_auc = 0.95, test_auc = 0.6)
   expect_true(grepl("overfitting", note_overfit))
-  note_ok <- dxm_overfitting_note(train_auc = 0.85, cv_auc = 0.83, test_auc = 0.82)
+  ## B-012: reassurance only with an adequate test set and a known, narrow CI.
+  note_ok <- dxm_overfitting_note(train_auc = 0.85, cv_auc = 0.83, test_auc = 0.82,
+                                  test_ci_lo = 0.76, test_ci_hi = 0.88, n_test = 120)
   expect_true(grepl("no strong evidence of overfitting", note_ok))
+  note_unknown <- dxm_overfitting_note(train_auc = 0.85, cv_auc = 0.83, test_auc = 0.82)
+  expect_false(grepl("no strong evidence of overfitting", note_unknown))
+  expect_match(note_unknown, "does not rule out overfitting")
   expect_equal(dxm_overfitting_note(NA_real_, 0.8, 0.8), "Not enough completed evaluations yet to assess overfitting.")
 })
 

@@ -330,6 +330,33 @@ methyl_fs_stability_run <- function(X, y, type = "bootstrap", n_resamples = 50, 
        selected_ids = ranked$cpg[ranked$selection_frequency >= freq_threshold])
 }
 
+## Tree-based importance (random forest) and RFE (caret rfFuncs, also random forest) are one learner family:
+## their agreement is not agreement between independent methods.
+methyl_fs_method_family <- function(methods) {
+  fam <- ifelse(methods %in% c("TreeBased", "RFE"), "TreeBased", methods)
+  stats::setNames(as.character(fam), methods)
+}
+
+## Which methods contributed (selected >= 1 CpG), how many independent families they form, and whether the
+## set may be called a "Consensus" (>= 2 independent families).
+methyl_fs_consensus_summary <- function(id_lists) {
+  methods <- names(id_lists)
+  n_sel <- vapply(id_lists, function(x) length(unique(x)), integer(1))
+  contributing <- methods[n_sel > 0]
+  empty <- methods[n_sel == 0]
+  fams <- unique(unname(methyl_fs_method_family(contributing)))
+  n_fam <- length(fams)
+  is_cons <- n_fam >= 2
+  label <- if (is_cons) "Consensus" else if (length(contributing) == 0) "No CpGs selected by any method" else if (length(contributing) == 1)
+    sprintf("Selection by %s only", contributing) else
+    sprintf("Overlap of %s", paste(c(paste(utils::head(contributing, -1), collapse = ", "), utils::tail(contributing, 1))[nzchar(c(paste(utils::head(contributing, -1), collapse = ", "), utils::tail(contributing, 1)))], collapse = " and "))
+  warning <- if (is_cons) NULL else if (n_fam == 0) "No method selected any CpG, so there is nothing to compare." else
+    sprintf("Only one independent method family contributed (%s); this is not a consensus between independent methods.%s",
+            paste(contributing, collapse = " + "),
+            if (length(empty) > 0) sprintf(" Methods that selected no CpGs: %s.", paste(empty, collapse = ", ")) else "")
+  list(contributing = contributing, empty = empty, n_families = as.integer(n_fam), is_consensus = is_cons, label = label, warning = warning)
+}
+
 methyl_fs_consensus_table <- function(id_lists, weights = NULL) {
   all_ids <- Reduce(union, id_lists)
   methods <- names(id_lists)
@@ -340,20 +367,31 @@ methyl_fs_consensus_table <- function(id_lists, weights = NULL) {
                               "cpg")
     for (m in methods) empty[[m]] <- integer(0)
     empty$n_methods <- integer(0)
+    empty$n_families <- integer(0)
     empty$weighted_score <- numeric(0)
     return(list(table = empty, all_ids = character(0), methods = methods, weights = w))
   }
   tbl <- data.frame(cpg = all_ids, stringsAsFactors = FALSE)
   for (m in methods) tbl[[m]] <- as.integer(tbl$cpg %in% id_lists[[m]])
   flag_mat <- as.matrix(tbl[, methods, drop = FALSE])
-  tbl$n_methods <- rowSums(flag_mat)
-  tbl$weighted_score <- as.numeric(flag_mat %*% matrix(w, ncol = 1)) / sum(w)
+  tbl$n_methods <- as.integer(rowSums(flag_mat))
+  ## Only methods that selected something count; methods of one family count once (largest weight in the family).
+  contributing <- methods[vapply(id_lists, function(x) length(x) > 0, logical(1))]
+  fam <- methyl_fs_method_family(contributing)
+  fam_levels <- unique(unname(fam))
+  fam_flag <- vapply(fam_levels, function(f) as.integer(rowSums(flag_mat[, names(fam)[fam == f], drop = FALSE]) > 0), integer(nrow(flag_mat)))
+  fam_flag <- matrix(fam_flag, nrow = nrow(flag_mat), dimnames = list(NULL, fam_levels))
+  fam_w <- vapply(fam_levels, function(f) max(w[names(fam)[fam == f]]), numeric(1))
+  tbl$n_families <- as.integer(rowSums(fam_flag))
+  tbl$weighted_score <- if (sum(fam_w) > 0) as.numeric(fam_flag %*% matrix(fam_w, ncol = 1)) / sum(fam_w) else 0
   tbl <- tbl[order(-tbl$weighted_score, -tbl$n_methods), , drop = FALSE]
   list(table = tbl, all_ids = all_ids, methods = methods, weights = w)
 }
 
+## `min_methods` counts independent method families when the table has them (older tables: methods).
 methyl_fs_consensus_select <- function(consensus_table, min_methods = 2, min_weighted = NULL) {
-  keep <- consensus_table$n_methods >= min_methods
+  count_col <- if ("n_families" %in% colnames(consensus_table)) consensus_table$n_families else consensus_table$n_methods
+  keep <- count_col >= min_methods
   if (!is.null(min_weighted)) keep <- keep | consensus_table$weighted_score >= min_weighted
   consensus_table$cpg[keep]
 }
@@ -1423,10 +1461,18 @@ mod_methyl_featureselection_server <- function(id, dataset, results = NULL) {
       ids <- ids_all[chosen]
       weights <- stats::setNames(vapply(chosen, function(m) input[[paste0("consensus_w_", m)]] %||% 1, numeric(1)), chosen)
       ct <- methyl_fs_consensus_table(ids, weights = weights)
-      min_methods <- min(input$consensus_min_methods %||% 1, length(chosen))
-      sel <- methyl_fs_consensus_select(ct$table, min_methods = min_methods,
-                                         min_weighted = if (isTRUE(input$consensus_use_weighted)) input$consensus_min_weighted else NULL)
-      list(table = ct$table, methods = chosen, weights = weights, selected_ids = sel, min_methods = min_methods, run_at = Sys.time())
+      summ <- methyl_fs_consensus_summary(ids)
+      if (isTRUE(summ$is_consensus)) {
+        min_methods <- min(input$consensus_min_methods %||% 1, summ$n_families)
+        sel <- methyl_fs_consensus_select(ct$table, min_methods = min_methods,
+                                           min_weighted = if (isTRUE(input$consensus_use_weighted)) input$consensus_min_weighted else NULL)
+      } else {
+        ## Fewer than two independent families: report the overlap of the contributing methods, not a consensus.
+        min_methods <- max(1L, min(input$consensus_min_methods %||% 1, length(summ$contributing)))
+        sel <- ct$table$cpg[ct$table$n_methods >= min_methods]
+      }
+      list(table = ct$table, methods = chosen, weights = weights, selected_ids = sel, min_methods = min_methods, run_at = Sys.time(),
+           summary = summ, label = summ$label, n_families = summ$n_families, is_consensus = summ$is_consensus, warning = summ$warning)
     }
 
     fs_consensus_store <- reactiveValues(female = NULL, male = NULL, pooled = NULL)
@@ -1442,7 +1488,9 @@ mod_methyl_featureselection_server <- function(id, dataset, results = NULL) {
             results$featureselection <- list(
               selected_cpgs = r$selected_ids, n_selected = length(r$selected_ids),
               method_counts = vapply(r$methods, function(m) sum(r$table[[m]] == 1), integer(1)),
-              consensus_rule = sprintf(">= %d of %d methods", r$min_methods, length(r$methods)), sex_label = sx
+              consensus_rule = if (isTRUE(r$is_consensus)) sprintf(">= %d of %d independent method families", r$min_methods, r$n_families)
+                               else sprintf("%s (>= %d of %d contributing methods; one method family - not a consensus)", r$label, r$min_methods, length(r$summary$contributing)),
+              consensus_label = r$label, n_method_families = r$n_families, is_consensus = isTRUE(r$is_consensus), sex_label = sx
             )
             break
           }
@@ -1488,9 +1536,12 @@ mod_methyl_featureselection_server <- function(id, dataset, results = NULL) {
                       p(class = "empty-note", conditionMessage(r))))
         }
         div(class = "card",
-          div(class = "card-title", icon("circle-check"), sprintf("Consensus result - %s", fs_sex_display_label(sx))),
-          p(strong(length(r$selected_ids)), sprintf(" CpGs meet the consensus threshold (>= %d of %d methods), across %s.",
-                                                       r$min_methods, length(r$methods), paste(r$methods, collapse = ", "))),
+          div(class = "card-title", icon(if (isTRUE(r$is_consensus)) "circle-check" else "triangle-exclamation"),
+              sprintf("%s result - %s", if (isTRUE(r$is_consensus)) "Consensus" else r$label, fs_sex_display_label(sx))),
+          if (!is.null(r$warning)) p(class = "empty-note", style = "border-color: var(--color-warning, #eda100);", icon("triangle-exclamation"), " ", r$warning),
+          p(strong(length(r$selected_ids)), if (isTRUE(r$is_consensus))
+              sprintf(" CpGs are selected by at least %d of %d independent method families, across %s.", r$min_methods, r$n_families, paste(r$methods, collapse = ", "))
+            else sprintf(" CpGs are selected by at least %d of %d contributing methods (%s).", r$min_methods, length(r$summary$contributing), paste(r$summary$contributing, collapse = ", "))),
           fluidRow(
             column(6, tags$h5("Venn diagram"), withSpinner(plotOutput(ns(paste0("consensus_venn_", sx)), height = 320), color = "#2563EB", type = 6)),
             column(6, tags$h5("UpSet-style plot"), withSpinner(plotOutput(ns(paste0("consensus_upset_", sx)), height = 320), color = "#2563EB", type = 6))

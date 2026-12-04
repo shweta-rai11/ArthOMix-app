@@ -179,7 +179,7 @@ vld_render_model_panel <- function(mid, spec, ns, entries, cohort, vms, m) {
         valueBox(vms$n_used, sprintf("Validated N (%d ref, %d comp)", sum(vms$ext_y == DXM_NEG), sum(vms$ext_y == DXM_POS)), icon = icon("users"), color = "teal", width = 3)
       ),
       DT::dataTableOutput(ns(paste0(mid, "_ext_metrics_table"))),
-      hr(), p(class = "submodule-desc", dxm_overfitting_note(m$train_metrics$auc, m$cv_roc$mean_auc, vms$ext_metrics$auc)))))
+      hr(), p(class = "submodule-desc", dxm_overfitting_note(m$train_metrics$auc, m$cv_roc$mean_auc, vms$ext_metrics$auc, test_ci_lo = vms$ext_metrics$auc_ci_lo, test_ci_hi = vms$ext_metrics$auc_ci_hi, n_test = vms$ext_metrics$n)))))
 
     out <- c(out, list(box(width = 12, status = "primary", solidHeader = TRUE, title = "ROC / AUC",
       actionButton(ns(paste0(mid, "_roc_btn")), "Generate ROC/AUC", icon = icon("chart-area"), class = "btn-primary"),

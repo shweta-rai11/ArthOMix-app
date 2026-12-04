@@ -16,6 +16,14 @@ mod_methyl_qc_ui <- function(id) {
 
 qc_tab_title <- function(ic, label) tagList(icon(ic), " ", label)
 
+## Apply a probe-QC result to the active dataset: keep only `keep_ids` in beta (all samples) and in every
+## row-parallel matrix (detection p, bead count) that has those probes. Pure function.
+methyl_qc_apply_probe_filter <- function(beta, keep_ids, detp = NULL, beadcount = NULL) {
+  sub_rows <- function(m) if (is.null(m)) NULL else m[rownames(m) %in% keep_ids, , drop = FALSE]
+  b <- beta[rownames(beta) %in% keep_ids, , drop = FALSE]
+  list(beta = b, detp = sub_rows(detp), beadcount = sub_rows(beadcount), n_in = nrow(beta), n_kept = nrow(b))
+}
+
 mod_methyl_qc_server <- function(id, methyl_dataset, methyl_results) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -652,6 +660,12 @@ mod_methyl_qc_server <- function(id, methyl_dataset, methyl_results) {
         div(class = "card",
             div(class = "card-title", icon("download"), "Download filtered matrix"),
             downloadButton(ns("download_filtered_probeqc"), "Filtered matrix (CSV)", class = "btn-default btn-sm")
+        ),
+        div(class = "card",
+            div(class = "card-title", icon("filter"), "Use the QC-filtered probes downstream"),
+            p(class = "submodule-desc", sprintf("Probe QC is descriptive until you apply it: the other Methylomics modules keep using all %s probes. Applying it replaces the active dataset by the %s probes kept here (for all samples, not only the stratum shown) and records the counts for the report.",
+                                                format(nrow(r$mat), big.mark = ","), format(nrow(r$filtered), big.mark = ","))),
+            actionButton(ns("promote_probe_qc_btn"), "Use QC-filtered probes as the active dataset", icon = icon("filter"), class = "btn-primary btn-sm")
         )
       )
     })
@@ -681,6 +695,22 @@ mod_methyl_qc_server <- function(id, methyl_dataset, methyl_results) {
         utils::write.csv(data.frame(probe_id = rownames(m), m, check.names = FALSE), file, row.names = FALSE)
       }
     )
+
+    observeEvent(input$promote_probe_qc_btn, {
+      r <- probe_qc_result()
+      req(r, methyl_dataset$beta)
+      ap <- methyl_qc_apply_probe_filter(methyl_dataset$beta, rownames(r$filtered), detp = methyl_dataset$detp, beadcount = methyl_dataset$beadcount)
+      if (ap$n_kept < 1) {
+        showNotification("No probes would remain - relax the probe filters first.", type = "error")
+        return()
+      }
+      methyl_dataset$beta <- ap$beta
+      if (!is.null(ap$detp)) methyl_dataset$detp <- ap$detp
+      if (!is.null(ap$beadcount)) methyl_dataset$beadcount <- ap$beadcount
+      if (!is.null(methyl_results)) methyl_results$qc <- list(n_in = ap$n_in, n_kept = ap$n_kept, settings = r$settings, applied_at = Sys.time())
+      showNotification(sprintf("Probe QC applied: %s of %s probes kept. Every Methylomics module now uses the filtered matrix.",
+                               format(ap$n_kept, big.mark = ","), format(ap$n_in, big.mark = ",")), type = "message")
+    }, ignoreInit = TRUE)
 
     output$sex_qc_ui <- renderUI({
       req(methyl_dataset$beta)

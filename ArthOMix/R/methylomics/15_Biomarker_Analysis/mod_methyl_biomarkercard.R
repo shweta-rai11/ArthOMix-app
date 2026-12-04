@@ -1534,6 +1534,11 @@ BC_NOT_INTEGRATED_DBS <- c(
   "OMIM, Human Phenotype Ontology - require registration/licensing not verified for this deployment"
 )
 
+## Shown wherever the in-sample single-CpG ROC/AUC is displayed: pROC picks the direction from the same
+## labels it is scored on, so this AUC cannot fall below 0.5 and is not an estimate of held-out performance.
+BC_INSAMPLE_ROC_TITLE <- "Single-CpG ROC (in-sample; direction chosen from the same data)"
+BC_INSAMPLE_ROC_NOTE <- "In-sample, direction chosen from the same data: AUC is >= 0.5 by construction. See the cross-validated AUC for an honest estimate."
+
 bc_single_cpg_roc <- function(beta_row, group_vec, case_label, control_label) {
   if (!requireNamespace("pROC", quietly = TRUE)) return(list(ok = FALSE, reason = "pROC is not installed in this deployment."))
   keep <- !is.na(beta_row) & !is.na(group_vec) & group_vec %in% c(case_label, control_label)
@@ -1542,9 +1547,13 @@ bc_single_cpg_roc <- function(beta_row, group_vec, case_label, control_label) {
   if (n_case < 3 || n_control < 3) {
     return(list(ok = FALSE, reason = sprintf("Fewer than 3 samples in one of the two groups (case=%d, control=%d) - cannot compute a reliable single-CpG ROC curve.", n_case, n_control)))
   }
-  ## In-sample and descriptive only: "auto" picks the direction from these same labels, so this AUC is
+  ## In-sample and descriptive only: the direction is picked from these same labels, so this AUC is
   ## max(AUC, 1 - AUC). Never reuse it for held-out data (see bc_single_cpg_cv for the honest version).
-  roc_obj <- tryCatch(pROC::roc(y, x, levels = c(control_label, case_label), direction = "auto", quiet = TRUE), error = function(e) NULL)
+  ## The direction is chosen as the one with the larger AUC (pROC's "auto" compares group medians and can
+  ## return an AUC below 0.5), so the reported AUC is exactly max(AUC, 1 - AUC).
+  roc_fit <- function(dir) tryCatch(pROC::roc(y, x, levels = c(control_label, case_label), direction = dir, quiet = TRUE), error = function(e) NULL)
+  roc_up <- roc_fit("<"); roc_dn <- roc_fit(">")
+  roc_obj <- if (is.null(roc_up) || is.null(roc_dn)) NULL else if (as.numeric(pROC::auc(roc_dn)) > as.numeric(pROC::auc(roc_up))) roc_dn else roc_up
   if (is.null(roc_obj)) return(list(ok = FALSE, reason = "pROC could not fit a ROC curve for this CpG (e.g. constant methylation)."))
   ci <- tryCatch(as.numeric(pROC::ci.auc(roc_obj, quiet = TRUE)), error = function(e) c(NA_real_, NA_real_, NA_real_))
   best <- tryCatch(pROC::coords(roc_obj, "best", best.method = "youden", ret = c("threshold", "sensitivity", "specificity", "accuracy", "ppv", "npv"), transpose = FALSE), error = function(e) NULL)
@@ -1559,7 +1568,8 @@ bc_single_cpg_roc <- function(beta_row, group_vec, case_label, control_label) {
        accuracy = best$accuracy, ppv = best$ppv, npv = best$npv, balanced_accuracy = (best$sensitivity + best$specificity) / 2,
        n_case = n_case, n_control = n_control,
        confusion = matrix(c(tp, fp, fn, tn), 2, 2, dimnames = list(Predicted = c("Case", "Control"), Actual = c("Case", "Control"))),
-       roc_obj = roc_obj, case_label = case_label, control_label = control_label)
+       roc_obj = roc_obj, case_label = case_label, control_label = control_label,
+       in_sample = TRUE, direction_from_data = TRUE, roc_direction = roc_obj$direction)
 }
 
 bc_single_cpg_cv <- function(beta_row, group_vec, case_label, control_label, k = 5, seed = 1234) {
@@ -1619,7 +1629,7 @@ bc_pr_from_roc <- function(roc_obj) {
   list(ok = TRUE, df = df, pr_auc = pr_auc)
 }
 
-bc_plot_roc <- function(roc_obj, label = "ROC curve", auc = NA_real_, ci_lo = NA_real_, ci_hi = NA_real_) {
+bc_plot_roc <- function(roc_obj, label = "ROC curve", auc = NA_real_, ci_lo = NA_real_, ci_hi = NA_real_, caption = NULL) {
   if (is.null(roc_obj)) return(NULL)
   co <- pROC::coords(roc_obj, "all", ret = c("specificity", "sensitivity"), transpose = FALSE)
   df <- data.frame(fpr = 1 - co$specificity, tpr = co$sensitivity)
@@ -1627,7 +1637,7 @@ bc_plot_roc <- function(roc_obj, label = "ROC curve", auc = NA_real_, ci_lo = NA
   ggplot(df, aes(x = fpr, y = tpr)) +
     geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = ARTHOMIX_COLORS$grid) +
     geom_line(color = ARTHOMIX_COLORS$blue, linewidth = 1) +
-    labs(title = label, subtitle = sub, x = "1 - specificity", y = "Sensitivity") +
+    labs(title = label, subtitle = sub, caption = caption, x = "1 - specificity", y = "Sensitivity") +
     coord_equal() + theme_arthomix()
 }
 
@@ -1709,12 +1719,12 @@ bc_multi_cpg_perf_table <- function(membership) {
 
 bc_section_signature_comparison <- function(d, sgd, roc_widget = NULL) {
   single_body <- if (isTRUE(sgd$ok)) {
-    bc_kv_table(list(
+    tagList(bc_kv_table(list(
       AUC = bc_fmt_num(sgd$auc), "95% CI" = sprintf("%s - %s", bc_fmt_num(sgd$ci_lo), bc_fmt_num(sgd$ci_hi)),
       Threshold = bc_fmt_num(sgd$threshold), Sensitivity = bc_fmt_num(sgd$sensitivity), Specificity = bc_fmt_num(sgd$specificity),
       Accuracy = bc_fmt_num(sgd$accuracy), `Balanced accuracy` = bc_fmt_num(sgd$balanced_accuracy),
       `n (case / control)` = sprintf("%d / %d", sgd$n_case, sgd$n_control)
-    ))
+    )), p(class = "empty-note", icon("circle-info"), BC_INSAMPLE_ROC_NOTE))
   } else div(class = "empty-note", icon("circle-info"), sgd$reason %||% "Single-CpG performance unavailable.")
 
   membership <- d$panel_membership
@@ -1747,7 +1757,7 @@ bc_section_signature_comparison <- function(d, sgd, roc_widget = NULL) {
   scv <- d$single_cpg_cv
   cv_available <- !is.null(scv) && isTRUE(scv$ok) && is.finite(scv$auc %||% NA_real_)
   single_auc <- if (cv_available) scv$auc else if (isTRUE(sgd$ok)) sgd$auc else NA_real_
-  single_auc_label <- if (cv_available) "this CpG alone, cross-validated" else "this CpG alone, training AUC (CV unavailable)"
+  single_auc_label <- if (cv_available) "this CpG alone, cross-validated" else "this CpG alone, in-sample AUC with the direction chosen from the same data (CV unavailable)"
   if (!is.null(multi_table) && is.finite(single_auc)) {
     best_multi_internal <- suppressWarnings(max(as.numeric(gsub("[^0-9.]", "", multi_table$`Internal validation AUC`)), na.rm = TRUE))
     if (is.finite(best_multi_internal)) {
@@ -1755,7 +1765,7 @@ bc_section_signature_comparison <- function(d, sgd, roc_widget = NULL) {
       comparison <- div(class = "empty-note", icon("scale-balanced"),
         if (abs(diff) < 0.01) sprintf("The multi-CpG panel's internal-validation AUC (%.3f) is essentially the same as %s (%.3f) - no meaningful signature benefit is shown by the numbers here.", best_multi_internal, single_auc_label, single_auc)
         else if (diff > 0) sprintf("The multi-CpG panel's internal-validation AUC (%.3f) is %.3f points higher than %s (%.3f) - the multi-CpG signature adds real, measured value here.", best_multi_internal, diff, single_auc_label, single_auc)
-        else sprintf("This CpG alone (%s, AUC %.3f) actually scores %.3f points higher than the multi-CpG panel's internal-validation AUC (%.3f).", if (cv_available) "cross-validated" else "training AUC, CV unavailable", single_auc, -diff, best_multi_internal))
+        else sprintf("This CpG alone (%s, AUC %.3f) actually scores %.3f points higher than the multi-CpG panel's internal-validation AUC (%.3f).", if (cv_available) "cross-validated" else "in-sample AUC with the direction chosen from the same data, CV unavailable", single_auc, -diff, best_multi_internal))
     }
   }
 
@@ -1783,12 +1793,13 @@ bc_section_signature_comparison <- function(d, sgd, roc_widget = NULL) {
 bc_section_biomarker_performance <- function(d, sgd, sgcv, train_roc_widget = NULL, train_pr_widget = NULL, internal_roc_widget = NULL) {
   train_body <- if (isTRUE(sgd$ok)) {
     tagList(
+      p(class = "empty-note", icon("circle-info"), BC_INSAMPLE_ROC_NOTE),
       bc_kv_table(list(AUC = bc_fmt_num(sgd$auc), "95% CI" = sprintf("%s - %s", bc_fmt_num(sgd$ci_lo), bc_fmt_num(sgd$ci_hi)),
                         Threshold = bc_fmt_num(sgd$threshold), Sensitivity = bc_fmt_num(sgd$sensitivity), Specificity = bc_fmt_num(sgd$specificity),
                         Accuracy = bc_fmt_num(sgd$accuracy), `Balanced accuracy` = bc_fmt_num(sgd$balanced_accuracy),
                         PPV = bc_fmt_num(sgd$ppv), NPV = bc_fmt_num(sgd$npv), `n (case / control)` = sprintf("%d / %d", sgd$n_case, sgd$n_control))),
       tags$div(style = "margin-top:10px;", tags$b("Confusion matrix (single-CpG, at optimal threshold)")), bc_confusion_table(sgd$confusion),
-      if (!is.null(train_roc_widget)) tagList(tags$div(style = "margin-top:10px;", tags$b("ROC curve")), train_roc_widget) else NULL,
+      if (!is.null(train_roc_widget)) tagList(tags$div(style = "margin-top:10px;", tags$b("ROC curve (in-sample)")), train_roc_widget) else NULL,
       if (!is.null(train_pr_widget)) tagList(tags$div(style = "margin-top:10px;", tags$b("Precision-recall curve")), train_pr_widget) else NULL
     )
   } else div(class = "empty-note", icon("circle-info"), sgd$reason %||% "Not available.")
@@ -1817,7 +1828,7 @@ bc_section_biomarker_performance <- function(d, sgd, sgcv, train_roc_widget = NU
   div(class = "card",
       div(class = "card-title", icon("vial-circle-check"), "Biomarker Performance"),
       p(class = "submodule-desc", "Single-CpG: computed here. Multi-CpG panel: preloaded, read verbatim."),
-      tags$h5("Training"), train_body,
+      tags$h5("Training (in-sample; direction chosen from the same data)"), train_body,
       tags$hr(),
       tags$h5("Internal Validation (cross-validation)"), internal_body,
       tags$hr(),
@@ -3077,19 +3088,19 @@ mod_methyl_biomarkercard_server <- function(id, dataset, results = NULL) {
     output$bc_sg_train_roc_plot <- renderPlot({
       d <- card_data(); req(d); sgd <- d$single_cpg_diag
       validate(need(isTRUE(sgd$ok), sgd$reason %||% "Single-CpG ROC unavailable."))
-      bc_plot_roc(sgd$roc_obj, "Single-CpG ROC (training)", sgd$auc, sgd$ci_lo, sgd$ci_hi)
+      bc_plot_roc(sgd$roc_obj, BC_INSAMPLE_ROC_TITLE, sgd$auc, sgd$ci_lo, sgd$ci_hi, caption = BC_INSAMPLE_ROC_NOTE)
     })
     output$bc_sg_train_roc_plot2 <- renderPlot({
       d <- card_data(); req(d); sgd <- d$single_cpg_diag
       validate(need(isTRUE(sgd$ok), sgd$reason %||% "Single-CpG ROC unavailable."))
-      bc_plot_roc(sgd$roc_obj, "Single-CpG ROC (training)", sgd$auc, sgd$ci_lo, sgd$ci_hi)
+      bc_plot_roc(sgd$roc_obj, BC_INSAMPLE_ROC_TITLE, sgd$auc, sgd$ci_lo, sgd$ci_hi, caption = BC_INSAMPLE_ROC_NOTE)
     })
     output$bc_sg_train_pr_plot <- renderPlot({
       d <- card_data(); req(d); sgd <- d$single_cpg_diag
       validate(need(isTRUE(sgd$ok), sgd$reason %||% "Single-CpG ROC unavailable."))
       pr <- bc_pr_from_roc(sgd$roc_obj)
       validate(need(isTRUE(pr$ok), pr$reason %||% "Precision-recall curve unavailable."))
-      bc_plot_pr(pr, "Single-CpG Precision-Recall (training)")
+      bc_plot_pr(pr, "Single-CpG Precision-Recall (in-sample)")
     })
     output$bc_sg_internal_roc_plot <- renderPlot({
       d <- card_data(); req(d); sgcv <- d$single_cpg_cv

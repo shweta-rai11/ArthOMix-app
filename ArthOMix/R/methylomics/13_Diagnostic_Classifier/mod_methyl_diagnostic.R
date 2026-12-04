@@ -272,16 +272,38 @@ dxm_calibration <- function(y, prob, bins = 10) {
        intercept = if (!is.null(fit)) unname(stats::coef(fit)[1]) else NA_real_)
 }
 
-dxm_overfitting_note <- function(train_auc, cv_auc, test_auc, test_label = "independent test") {
+## B-012: train-vs-test comparison. Uses the test AUC's 95% CI and the test-set size, and never reports
+## "no strong evidence of overfitting" when the test set is too small (< 30) or the CI too wide (> 0.2).
+dxm_overfitting_note <- function(train_auc, cv_auc, test_auc, test_label = "independent test",
+                                 test_ci_lo = NA_real_, test_ci_hi = NA_real_, n_test = NA_integer_) {
   if (is.na(train_auc) || is.na(test_auc)) return("Not enough completed evaluations yet to assess overfitting.")
   gap <- train_auc - test_auc
-  if (gap > 0.15) {
-    sprintf("Training discrimination (AUC = %.3f) is substantially higher than %s discrimination (AUC = %.3f), suggesting possible overfitting or limited generalization to new samples.", train_auc, test_label, test_auc)
-  } else if (!is.na(cv_auc) && (train_auc - cv_auc) > 0.15) {
-    sprintf("Training discrimination (AUC = %.3f) is substantially higher than cross-validated discrimination (AUC = %.3f), suggesting the model may be fitting noise in the training split.", train_auc, cv_auc)
-  } else {
-    sprintf("Training (AUC = %.3f) and %s (AUC = %.3f) discrimination are broadly consistent, with no strong evidence of overfitting in this comparison.", train_auc, test_label, test_auc)
+  have_ci <- is.finite(test_ci_lo) && is.finite(test_ci_hi)
+  if (have_ci && test_ci_lo <= 0.5) {
+    return(sprintf("The %s AUC (%.3f, 95%% CI %.2f\u2013%.2f) is not distinguishable from chance, so the training AUC of %.3f is not supported by held-out data. Treat this model as unvalidated.",
+                   test_label, test_auc, test_ci_lo, test_ci_hi, train_auc))
   }
+  if (gap >= 0.10) {
+    return(sprintf("Training discrimination (AUC = %.3f) is substantially higher than %s discrimination (AUC = %.3f), suggesting likely optimism/overfitting or limited generalization to new samples.", train_auc, test_label, test_auc))
+  }
+  if (!is.na(cv_auc) && (train_auc - cv_auc) >= 0.10) {
+    return(sprintf("Training discrimination (AUC = %.3f) is substantially higher than cross-validated discrimination (AUC = %.3f), suggesting the model may be fitting noise in the training split.", train_auc, cv_auc))
+  }
+  if (gap >= 0.05) {
+    return(sprintf("Training discrimination (AUC = %.3f) is moderately higher than %s discrimination (AUC = %.3f); some optimism is likely.", train_auc, test_label, test_auc))
+  }
+  small_n <- is.finite(n_test) && n_test < 30
+  wide_ci <- have_ci && (test_ci_hi - test_ci_lo) > 0.2
+  if (small_n || wide_ci) {
+    return(sprintf("Training (AUC = %.3f) and %s (AUC = %.3f) discrimination are similar, but the test set is too small to judge overfitting (%s).",
+                   train_auc, test_label, test_auc,
+                   paste(c(if (small_n) sprintf("n = %d", as.integer(n_test)), if (wide_ci) sprintf("95%% CI width %.2f", test_ci_hi - test_ci_lo)), collapse = ", ")))
+  }
+  if (!have_ci || !is.finite(n_test)) {
+    return(sprintf("Training (AUC = %.3f) and %s (AUC = %.3f) discrimination are similar; the size of the test set and the precision of its AUC were not available, so this does not rule out overfitting.", train_auc, test_label, test_auc))
+  }
+  sprintf("Training (AUC = %.3f) and %s (AUC = %.3f) discrimination are broadly consistent, with no strong evidence of overfitting in this comparison (n = %d, 95%% CI %.2f\u2013%.2f).",
+          train_auc, test_label, test_auc, as.integer(n_test), test_ci_lo, test_ci_hi)
 }
 
 DXM_MAX_CANDIDATE_CPGS <- 200
@@ -629,7 +651,7 @@ dxm_render_model_panel <- function(mid, spec, ns, input, dxm, feat, ms, headline
         valueBox(ms$test_internal_metrics$n, "Test N", icon = icon("users"), color = "teal", width = 3)
       ),
       h5("Test Internal Data"), DT::dataTableOutput(ns(paste0(mid, "_test_metrics_table"))),
-      hr(), p(class = "submodule-desc", dxm_overfitting_note(ms$train_metrics$auc, ms$cv_roc$mean_auc, ms$test_internal_metrics$auc, test_label = "internal validation")))))
+      hr(), p(class = "submodule-desc", dxm_overfitting_note(ms$train_metrics$auc, ms$cv_roc$mean_auc, ms$test_internal_metrics$auc, test_label = "internal validation", test_ci_lo = ms$test_internal_metrics$auc_ci_lo, test_ci_hi = ms$test_internal_metrics$auc_ci_hi, n_test = ms$test_internal_metrics$n)))))
 
     out <- c(out, list(box(width = 12, status = "primary", solidHeader = TRUE, title = "ROC / AUC",
       actionButton(ns(paste0(mid, "_roc_btn")), "Generate ROC/AUC", icon = icon("chart-area"), class = "btn-primary"),

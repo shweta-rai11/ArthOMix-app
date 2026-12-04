@@ -122,6 +122,8 @@ methyl_norm_run_full_ctx <- function(method_key, ctx) {
   common_probes <- intersect(rownames(sc$mat), rownames(res$beta))
   before <- sc$mat[common_probes, , drop = FALSE]
   after <- res$beta[common_probes, , drop = FALSE]
+  guard <- methyl_norm_missing_guard(before, after)
+  if (!isTRUE(guard$ok)) return(list(ok = FALSE, reason = guard$reason))
   filter_notes <- c(sc$notes, vapply(filters, `[[`, character(1), "note"))
   removed_probes <- setdiff(rownames(sc$mat), common_probes)
 
