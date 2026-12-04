@@ -167,11 +167,11 @@ mod_multi_pathway_server <- function(id, multi_dataset = NULL, multi_results = N
     })
 
     output$readiness_ui <- renderUI({
-      bi <- tryCatch(built_input(), error = function(e) NULL)
+      bi <- tryCatch(built_input(), error = function(e) { m <- conditionMessage(e); if (nzchar(m)) list(ok = FALSE, error = m) else NULL })
       row <- function(label, ok, detail) tags$tr(tags$td(label), tags$td(tags$strong(style = sprintf("color:%s;", if (isTRUE(ok)) ARTHOMIX_STATUS$good else ARTHOMIX_STATUS$warning), if (isTRUE(ok)) "Ready" else "Not ready")), tags$td(style = "color:var(--color-ink-muted,#898781);", detail))
       pool_filtered <- if (!is.null(bi) && isTRUE(bi$ok) && identical(input$data_source, "preloaded")) mcc_filter_source(bi$df, input$source) else if (!is.null(bi) && isTRUE(bi$ok)) bi$df else NULL
       tags$table(class = "table table-condensed", style = "font-size:0.85em;", tags$tbody(
-        row("Candidate data", !is.null(bi) && isTRUE(bi$ok), if (!is.null(bi) && isTRUE(bi$ok)) sprintf("%d feature(s) - %s", nrow(pool_filtered %||% bi$df), bi$source_detail) else "Not yet available."),
+        row("Candidate data", !is.null(bi) && isTRUE(bi$ok), if (!is.null(bi) && isTRUE(bi$ok)) sprintf("%d feature(s) - %s", nrow(pool_filtered %||% bi$df), bi$source_detail) else (bi$error %||% "Not yet available.")),
         row("Database selected", length(input$database %||% character(0)) > 0, paste(input$database, collapse = ", ") %||% "None selected."),
         row("Ranked list (GSEA)", identical(input$method, "GSEA") == FALSE || (!is.null(bi) && isTRUE(bi$ok) && sum(!is.na(pool_filtered$expr_logFC %||% bi$df$expr_logFC)) >= 10), if (identical(input$method, "GSEA")) sprintf("%d features with a numeric effect size.", sum(!is.na(pool_filtered$expr_logFC %||% bi$df$expr_logFC %||% NA))) else "Not required for ORA/Topology.")
       ))
@@ -180,9 +180,21 @@ mod_multi_pathway_server <- function(id, multi_dataset = NULL, multi_results = N
     has_run <- reactiveVal(FALSE)
     result <- reactiveVal(NULL)
 
+    ## gometh array type follows the data (the preloaded cohort is EPIC; it defaulted to 450K).
+    observeEvent(list(input$data_source, meth_layer_val()), {
+      n_cpg <- tryCatch(ncol(multi_dataset$layers[[meth_layer_val()]]), error = function(e) NA_integer_)
+      updateSelectInput(session, "array_type", selected = mp_guess_array_type(input$data_source, n_cpg %||% NA_integer_))
+    }, ignoreNULL = FALSE)
+
     observeEvent(input$run_btn, {
-      bi <- built_input()
-      if (is.null(bi) || !isTRUE(bi$ok)) { showNotification("No candidate data available to analyze - see the readiness panel.", type = "error"); return() }
+      ## Any failure to build the candidate input is reported (it used to abort silently, B-025).
+      bi <- tryCatch(built_input(), error = function(e) list(ok = FALSE, error = conditionMessage(e)))
+      if (is.null(bi) || !isTRUE(bi$ok)) {
+        why <- bi$error %||% ""
+        showNotification(paste("No candidate data available to analyze.", if (nzchar(why)) why else "See the readiness panel."), type = "error", duration = 10)
+        result(list(ok = FALSE, error = paste("No candidate data available to analyze.", why))); has_run(TRUE)
+        return()
+      }
       if (length(input$database %||% character(0)) == 0) { showNotification("Select at least one database.", type = "error"); return() }
 
       withProgress(message = "Running pathway analysis...", value = 0.1, {
