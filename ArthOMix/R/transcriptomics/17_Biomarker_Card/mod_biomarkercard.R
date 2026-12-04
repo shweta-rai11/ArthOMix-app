@@ -461,6 +461,36 @@ tbc_dge_matches <- function(gene, results) {
   do.call(rbind, hits)
 }
 
+TBC_INSAMPLE_ROC_TITLE <- "Single-gene ROC (in-sample; direction chosen from the same data)"
+TBC_INSAMPLE_ROC_CAPTION <- "In-sample and descriptive: the curve and its AUC are computed on the same samples used to choose the direction of effect, so the AUC is at least 0.5 by construction. It is not an estimate of out-of-sample performance - see the internal-validation (cross-validated) ROC."
+
+## --- Which DE run does Expression Evidence show? (B-005) ---
+## Pooled = the whole-cohort comparison (possibly adjusted for covariates); sex/other strata and interaction
+## contrasts carry " (<column> = <level>)" or "interaction" in their label.
+tbc_dge_run_is_pooled <- function(contrast) {
+  contrast <- as.character(contrast %||% "")
+  !grepl("\\([^()]* = [^()]*\\)", contrast) && !grepl("interaction", contrast, ignore.case = TRUE)
+}
+tbc_default_dge_run_id <- function(runs) {
+  if (length(runs %||% list()) == 0) return(NULL)
+  pooled <- vapply(runs, function(r) tbc_dge_run_is_pooled(r$contrast %||% r$label), logical(1))
+  ids <- names(runs)
+  if (any(pooled)) utils::tail(ids[pooled], 1) else utils::tail(ids, 1)
+}
+tbc_dge_run_meta <- function(runs, run_id) {
+  r <- (runs %||% list())[[run_id %||% ""]]
+  if (is.null(r)) return(NULL)
+  contrast <- r$contrast %||% r$label %||% run_id
+  list(run_id = run_id, contrast = contrast, method = r$method %||% "unknown",
+       n_samples = r$n_samples %||% NA_integer_, pooled = tbc_dge_run_is_pooled(contrast))
+}
+tbc_expression_run_text <- function(meta) {
+  if (is.null(meta)) return("Not recorded")
+  sprintf("%s - method: %s, n = %s%s", meta$contrast, meta$method,
+          if (is.na(meta$n_samples)) "unknown" else format(meta$n_samples),
+          if (isTRUE(meta$pooled)) " (pooled comparison)" else " (NOT the pooled comparison: a sex/other stratum or an interaction contrast)")
+}
+
 tbc_single_gene_roc <- function(expr_row, group_vec, case_label, control_label) {
   if (!requireNamespace("pROC", quietly = TRUE)) return(list(ok = FALSE, reason = "pROC is not installed in this deployment."))
   keep <- !is.na(expr_row) & !is.na(group_vec) & group_vec %in% c(case_label, control_label)
@@ -469,9 +499,13 @@ tbc_single_gene_roc <- function(expr_row, group_vec, case_label, control_label) 
   if (n_case < 3 || n_control < 3) {
     return(list(ok = FALSE, reason = sprintf("Fewer than 3 samples in one of the two groups (case=%d, control=%d) - cannot compute a reliable single-gene ROC curve.", n_case, n_control)))
   }
-  ## In-sample and descriptive only: "auto" picks the direction from these same labels, so this AUC is
+  ## In-sample and descriptive only: the direction is picked from these same labels, so this AUC is
   ## max(AUC, 1 - AUC). Never reuse it for held-out data (see tbc_single_gene_cv for the honest version).
-  roc_obj <- tryCatch(pROC::roc(y, x, levels = c(control_label, case_label), direction = "auto", quiet = TRUE), error = arthomix_null_on_error)
+  ## The direction is the one with the larger AUC (pROC's "auto" compares group medians and can return an
+  ## AUC below 0.5), so the reported AUC is exactly max(AUC, 1 - AUC): in-sample, direction chosen from the same data.
+  roc_fit <- function(dir) tryCatch(pROC::roc(y, x, levels = c(control_label, case_label), direction = dir, quiet = TRUE), error = arthomix_null_on_error)
+  roc_up <- roc_fit("<"); roc_dn <- roc_fit(">")
+  roc_obj <- if (is.null(roc_up) || is.null(roc_dn)) NULL else if (as.numeric(pROC::auc(roc_dn)) > as.numeric(pROC::auc(roc_up))) roc_dn else roc_up
   if (is.null(roc_obj)) return(list(ok = FALSE, reason = "pROC could not fit a ROC curve for this gene (e.g. constant expression)."))
   ci <- tryCatch(as.numeric(pROC::ci.auc(roc_obj, quiet = TRUE)), error = function(e) c(NA_real_, NA_real_, NA_real_))
   best <- tryCatch(pROC::coords(roc_obj, "best", best.method = "youden", ret = c("threshold", "sensitivity", "specificity", "accuracy", "ppv", "npv"), transpose = FALSE), error = arthomix_null_on_error)
@@ -607,7 +641,9 @@ tbc_diagnostic_lookup <- function(gene, results) {
          lr_auc = r$lr_auc, lr_cv_auc = r$lr_cv_auc, enet_auc = r$enet_auc, enet_cv_auc = r$enet_cv_auc,
          rf_auc = r$rf_auc, rf_cv_auc = r$rf_cv_auc, svm_auc = r$svm_auc, svm_cv_auc = r$svm_cv_auc, genes = r$genes,
          ## frozen-model scoring on an external cohort, persisted by the Diagnostic Model's External Validation tab
-         external = r$external)
+         external = r$external,
+         ## small-sample / separation flags published by the Diagnostic Model
+         small_stratum = isTRUE(r$small_stratum), min_group_n = r$min_group_n, probable_separation = isTRUE(r$probable_separation))
   }), sexes)
   Filter(function(x) isTRUE(x$in_panel), out)
 }
@@ -879,15 +915,16 @@ tbc_multi_gene_perf_table <- function(diag) {
     x <- diag[[s]]
     aucs <- c(lr = x$lr_cv_auc, enet = x$enet_cv_auc, rf = x$rf_cv_auc, svm = x$svm_cv_auc)
     train_aucs <- c(lr = x$lr_auc, enet = x$enet_auc, rf = x$rf_auc, svm = x$svm_auc)
+    flagged <- isTRUE(x$small_stratum) || isTRUE(x$probable_separation)
     best_key <- if (all(is.na(aucs))) NA_character_ else names(aucs)[which.max(aucs)]
     best_label <- if (is.na(best_key)) "Not available" else c(lr = "Logistic Regression", enet = "Elastic Net", rf = "Random Forest", svm = "SVM")[[best_key]]
     data.frame(
       Stratum = tools::toTitleCase(s), `Panel size` = x$panel_size, `Best model` = best_label,
       `Training AUC (full fit)` = if (is.na(best_key)) "Not available" else tbc_fmt_field(train_aucs[[best_key]]),
-      `Internal validation AUC (CV)` = if (is.na(best_key)) "Not available" else tbc_fmt_field(aucs[[best_key]]),
+      `Internal validation AUC (CV)` = if (is.na(best_key)) "Not available" else if (flagged) sprintf("flagged: small sample (smaller class n = %s; %s) - not counted as evidence", x$min_group_n %||% "?", tbc_fmt_field(aucs[[best_key]])) else tbc_fmt_field(aucs[[best_key]]),
       Sensitivity = "Not available (only AUC is stored for saved panels)",
       Specificity = "Not available (only AUC is stored for saved panels)",
-      `.best_cv_auc` = if (is.na(best_key)) NA_real_ else unname(aucs[[best_key]]),
+      `.best_cv_auc` = if (is.na(best_key) || flagged) NA_real_ else unname(aucs[[best_key]]),
       check.names = FALSE, stringsAsFactors = FALSE)
   }))
   raw_auc <- df$`.best_cv_auc`
@@ -898,12 +935,15 @@ tbc_multi_gene_perf_table <- function(diag) {
 
 tbc_section_signature_comparison <- function(d, sgd, roc_widget = NULL) {
   single_body <- if (isTRUE(sgd$ok)) {
-    tbc_kv_table(list(
-      AUC = tbc_fmt_num(sgd$auc), "95% CI" = sprintf("%s - %s", tbc_fmt_num(sgd$ci_lo), tbc_fmt_num(sgd$ci_hi)),
-      Threshold = tbc_fmt_num(sgd$threshold), Sensitivity = tbc_fmt_num(sgd$sensitivity), Specificity = tbc_fmt_num(sgd$specificity),
-      Accuracy = tbc_fmt_num(sgd$accuracy), `Balanced accuracy` = tbc_fmt_num(sgd$balanced_accuracy),
-      `n (case / control)` = sprintf("%d / %d", sgd$n_case, sgd$n_control)
-    ))
+    tagList(
+      tbc_kv_table(list(
+        AUC = tbc_fmt_num(sgd$auc), "95% CI" = sprintf("%s - %s", tbc_fmt_num(sgd$ci_lo), tbc_fmt_num(sgd$ci_hi)),
+        Threshold = tbc_fmt_num(sgd$threshold), Sensitivity = tbc_fmt_num(sgd$sensitivity), Specificity = tbc_fmt_num(sgd$specificity),
+        Accuracy = tbc_fmt_num(sgd$accuracy), `Balanced accuracy` = tbc_fmt_num(sgd$balanced_accuracy),
+        `n (case / control)` = sprintf("%d / %d", sgd$n_case, sgd$n_control)
+      )),
+      p(class = "submodule-desc", icon("circle-info"), " ", TBC_INSAMPLE_ROC_CAPTION)
+    )
   } else div(class = "empty-note", icon("circle-info"), sgd$reason %||% "Single-gene performance unavailable.")
 
   multi_table <- tbc_multi_gene_perf_table(d$diagnostic_match)
@@ -952,6 +992,7 @@ tbc_section_expression_evidence <- function(d) {
   if (!is.null(row_run) && nrow(row_run) > 0) {
     rk <- tbc_de_rank(d$gene, d$selected_run_table)
     pairs <- list(
+      "Differential Expression run shown" = tbc_expression_run_text(d$selected_run_meta),
       "Log2 fold-change" = round(row_run$logFC[1], 3),
       "Adjusted p-value (FDR)" = signif(row_run$adj.P.Val[1], 4),
       "Raw p-value" = "Not available (only gene/logFC/adjusted-p/direction are kept in a saved run)",
@@ -1015,7 +1056,9 @@ TBC_MIN_USEFUL_AUC <- 0.6
 ## Any diagnostic-panel entry (this gene's panel) whose internal CV AUC clears
 ## the floor, across every model type the panel reports.
 tbc_panel_has_useful_cv_auc <- function(diagnostic_match, floor = TBC_MIN_USEFUL_AUC) {
-  aucs <- unlist(lapply(diagnostic_match %||% list(), function(x) c(x$lr_cv_auc, x$enet_cv_auc, x$rf_cv_auc, x$svm_cv_auc)))
+  ## A panel flagged as a small stratum or probable separation (e.g. AUC 1.00 on 12 samples) is not evidence.
+  usable <- Filter(function(x) !isTRUE(x$small_stratum) && !isTRUE(x$probable_separation), diagnostic_match %||% list())
+  aucs <- unlist(lapply(usable, function(x) c(x$lr_cv_auc, x$enet_cv_auc, x$rf_cv_auc, x$svm_cv_auc)))
   aucs <- aucs[!is.na(aucs)]
   length(aucs) > 0 && any(aucs >= floor)
 }
@@ -1369,7 +1412,7 @@ tbc_build_report_tags <- function(d, dataset, ext = NULL) {
     tryCatch(tbc_plot_expression_dist(data.frame(expr = d$live$values, group = d$live$group_vec), "Expression (analysis scale)"), error = arthomix_null_on_error) else NULL
   volcano_plot <- if (!is.null(d$selected_run_table))
     tryCatch(tbc_plot_volcano_highlight(d$selected_run_table, d$gene), error = arthomix_null_on_error) else NULL
-  train_roc_plot <- if (isTRUE(sgd$ok)) tryCatch(tbc_plot_roc(sgd$roc_obj, "Single-gene ROC (Training)", sgd$auc, sgd$ci_lo, sgd$ci_hi), error = arthomix_null_on_error) else NULL
+  train_roc_plot <- if (isTRUE(sgd$ok)) tryCatch(tbc_plot_roc(sgd$roc_obj, TBC_INSAMPLE_ROC_TITLE, sgd$auc, sgd$ci_lo, sgd$ci_hi), error = arthomix_null_on_error) else NULL
   train_pr_plot <- if (isTRUE(sgd$ok)) tryCatch(tbc_plot_pr(tbc_pr_from_roc(sgd$roc_obj)), error = arthomix_null_on_error) else NULL
   internal_roc_plot <- if (isTRUE(sgcv$ok)) tryCatch(tbc_plot_roc(sgcv$roc_obj, "Single-gene ROC (Internal Validation, pooled CV)", sgcv$auc), error = arthomix_null_on_error) else NULL
 
@@ -1936,7 +1979,7 @@ mod_biomarkercard_server <- function(id, dataset, results) {
       selected_run_id <- if (identical(isolate(input$bmc_search_mode), "dge") && !is.null(isolate(input$bmc_dge_run))) {
         isolate(input$bmc_dge_run)
       } else if (!is.null(results$dge_runs) && length(results$dge_runs) > 0) {
-        utils::tail(names(results$dge_runs), 1)
+        tbc_default_dge_run_id(results$dge_runs)
       } else NULL
       selected_run_table <- if (!is.null(selected_run_id)) (results$dge_runs %||% list())[[selected_run_id]]$table else NULL
 
@@ -1956,6 +1999,7 @@ mod_biomarkercard_server <- function(id, dataset, results) {
 
       list(gene = gene, in_dataset = in_dataset, gene_identity = gene_identity, live = live,
            dge_hits = dge_hits, selected_run_table = selected_run_table, selected_run_id = selected_run_id,
+           selected_run_meta = tbc_dge_run_meta(results$dge_runs, selected_run_id),
            candidate_status = candidate_status, signature_membership = signature_membership,
            diagnostic_match = diagnostic_match, ncbi_summary = ncbi_summary, uniprot_name = uniprot_name,
            single_gene_diag = single_gene_diag, single_gene_cv = single_gene_cv)
@@ -2388,12 +2432,12 @@ mod_biomarkercard_server <- function(id, dataset, results) {
     output$bmc_sg_train_roc_plot <- renderPlot({
       d <- card_data(); req(d); sgd <- d$single_gene_diag
       validate(need(isTRUE(sgd$ok), sgd$reason %||% "Single-gene ROC unavailable."))
-      tbc_plot_roc(sgd$roc_obj, "Single-gene ROC (Training)", sgd$auc, sgd$ci_lo, sgd$ci_hi)
+      tbc_plot_roc(sgd$roc_obj, TBC_INSAMPLE_ROC_TITLE, sgd$auc, sgd$ci_lo, sgd$ci_hi)
     })
     output$bmc_sg_train_roc_plot2 <- renderPlot({
       d <- card_data(); req(d); sgd <- d$single_gene_diag
       validate(need(isTRUE(sgd$ok), sgd$reason %||% "Single-gene ROC unavailable."))
-      tbc_plot_roc(sgd$roc_obj, "Single-gene ROC (Training)", sgd$auc, sgd$ci_lo, sgd$ci_hi)
+      tbc_plot_roc(sgd$roc_obj, TBC_INSAMPLE_ROC_TITLE, sgd$auc, sgd$ci_lo, sgd$ci_hi)
     })
     output$bmc_sg_train_pr_plot <- renderPlot({
       d <- card_data(); req(d); sgd <- d$single_gene_diag

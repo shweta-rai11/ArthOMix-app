@@ -201,6 +201,55 @@ diag_separation_note <- function(ev) {
   } else ""
 }
 
+## Probable separation: any reported AUC (train, CV, internal test or nested CV)
+## >= 0.99 while the smaller class has fewer than 20 samples (validation 2026-12-03).
+DIAG_SEPARATION_AUC <- 0.99
+DIAG_SMALL_CLASS_N <- 20
+diag_probable_separation <- function(aucs, min_group_n) {
+  aucs <- suppressWarnings(as.numeric(unlist(aucs)))
+  aucs <- aucs[is.finite(aucs)]
+  if (!length(aucs) || is.null(min_group_n) || length(min_group_n) != 1 || is.na(min_group_n)) return(FALSE)
+  any(aucs >= DIAG_SEPARATION_AUC) && min_group_n < DIAG_SMALL_CLASS_N
+}
+
+diag_separation_warning_text <- function(fit) {
+  if (!isTRUE(fit$probable_separation)) return(NULL)
+  n_total <- fit$n_total %||% (fit$n_samples + fit$n_test)
+  sprintf(
+    "Probable separation: an AUC of %.3f with only %d samples in the smaller class (%d samples in total) is very likely separation/overfitting, not evidence of a perfect classifier. Treat every AUC for this stratum as exploratory; the Biomarker Card does not count it as supporting evidence.",
+    fit$separation_max_auc %||% NA_real_, as.integer(fit$min_group_n), as.integer(n_total))
+}
+
+## Result line: training n beside the TRAINING-set class counts (not the full-cohort counts).
+diag_result_summary_text <- function(r) {
+  sprintf("%d genes; training set: %d samples (%d %s vs %d %s); internal test set: %d samples (%d %s vs %d %s) → CV-AUC logistic regression %.3f / elastic net %.3f / random forest %.3f / SVM %.3f.",
+          r$n_input, r$n_samples, r$n_train_comp, r$comp_group, r$n_train_ref, r$ref_group,
+          r$n_test, r$n_test_comp, r$comp_group, r$n_test_ref, r$ref_group,
+          mean(r$lr$cv_auc, na.rm = TRUE), mean(r$enet$cv_auc, na.rm = TRUE), mean(r$rf$cv_auc, na.rm = TRUE), mean(r$svm$cv_auc, na.rm = TRUE))
+}
+
+## Overfitting note from the drop between Train AUC and the CV / internal-test AUC.
+## A drop >= 0.10 is substantial, >= 0.05 moderate; with fewer than 30 test samples
+## the agreement of the AUCs is never reported as reassurance.
+diag_overfit_note <- function(train_auc, cv_auc, test_auc = NA_real_, n_test = NA_integer_) {
+  gaps <- c(train_auc - cv_auc, train_auc - test_auc)
+  gaps <- gaps[is.finite(gaps)]
+  gap <- if (length(gaps)) max(gaps) else NA_real_
+  small_test <- isTRUE(is.finite(n_test) && n_test < 30)
+  small_txt <- if (small_test) sprintf(" The internal test split has only %d samples, too few to judge overfitting from it.", as.integer(n_test)) else ""
+  cmp <- sprintf("Train AUC %.3f vs CV AUC %.3f%s", train_auc, cv_auc,
+                 if (is.finite(test_auc)) sprintf(" and internal-test AUC %.3f", test_auc) else "")
+  if (isTRUE(gap >= 0.10 - 1e-9)) {
+    list(level = "substantial", text = sprintf("Likely overfitting - substantial drop of %.3f (%s). Trust the CV / held-out AUC, not the training AUC.%s", gap, cmp, small_txt))
+  } else if (isTRUE(gap >= 0.05 - 1e-9)) {
+    list(level = "moderate", text = sprintf("Possible overfitting - moderate drop of %.3f (%s).%s", gap, cmp, small_txt))
+  } else if (small_test) {
+    list(level = "small_test", text = sprintf("No large train-to-CV drop (%s), but the internal test split has only %d samples - too few to say the model generalises.", cmp, as.integer(n_test)))
+  } else {
+    list(level = "none", text = NULL)
+  }
+}
+
 diag_hyperparam_value <- function(rr) {
   switch(rr$model_type,
     lr = "none (unpenalized)",
@@ -474,6 +523,11 @@ diag_fit_sex <- function(expr_full, y_full, params = list(), holdout_ids = chara
 
   gene_roc_train <- diag_gene_roc(expr_train_sub, y)
 
+  separation_aucs <- unlist(lapply(list(lr, enet, rf, svm_fit), function(m)
+    c(m$full_auc, mean(m$cv_auc, na.rm = TRUE), if (isTRUE(m$test$available)) m$test$auc else NA_real_)))
+  separation_max_auc <- suppressWarnings(max(separation_aucs[is.finite(separation_aucs)]))
+  if (!is.finite(separation_max_auc)) separation_max_auc <- NA_real_
+
   list(lr = lr, enet = enet, rf = rf, svm = svm_fit, genes = genes, n_input = length(genes),
        n_samples = nrow(Xtr_full), n_test = nrow(Xtest_full), test_frac = params$test_frac,
        gene_roc_train = gene_roc_train,
@@ -482,7 +536,13 @@ diag_fit_sex <- function(expr_full, y_full, params = list(), holdout_ids = chara
        ## Below 20 in the smaller group, estimates are unstable (Peduzzi 1996; Riley 2019): flagged exploratory.
        min_group_n = as.integer(min(table(y_full))),
        small_stratum = min(table(y_full)) < 20,
-       events_per_variable = round(min(table(y_full)) / max(1, length(genes)), 2))
+       events_per_variable = round(min(table(y_full)) / max(1, length(genes)), 2),
+       ## training / internal-test class counts (levels(y)[1] = reference, [2] = comparison)
+       n_total = length(y_full),
+       n_train_ref = sum(y == levels(y)[1]), n_train_comp = sum(y == levels(y)[2]),
+       n_test_ref = sum(ytest == levels(y)[1]), n_test_comp = sum(ytest == levels(y)[2]),
+       separation_max_auc = separation_max_auc,
+       probable_separation = diag_probable_separation(separation_aucs, as.integer(min(table(y_full)))))
 }
 
 DIAG_TECHNIQUES <- list(
@@ -627,6 +687,11 @@ diag_validate_nested <- function(expr_candidates, y_full, outer_k = 5, uni_top_n
 diag_attach_headline <- function(fit, nested_cv = NULL) {
   fit$nested_cv <- nested_cv
   fit$headline_metric <- if (!is.null(nested_cv) && isTRUE(nested_cv$pooled$available)) "nested_cv" else "test_split"
+  nested_auc <- if (!is.null(nested_cv) && isTRUE(nested_cv$pooled$available)) nested_cv$pooled$auc else NA_real_
+  if (diag_probable_separation(nested_auc, fit$min_group_n)) {
+    fit$probable_separation <- TRUE
+    fit$separation_max_auc <- max(c(fit$separation_max_auc, nested_auc), na.rm = TRUE)
+  }
   fit
 }
 
@@ -1718,6 +1783,10 @@ mod_diagnostic_server <- function(id, dataset, results) {
           ## Selection reserved before selecting the panel (diag_split_train_test), so downstream
           ## consumers of the shared results object can see it, not just the provenance record
           n_test = r$n_test, leakage_safe = isTRUE(r$leakage_safe),
+          ## small-sample flags, read by the Biomarker Card (flagged panels are not supporting evidence)
+          small_stratum = isTRUE(r$small_stratum), min_group_n = r$min_group_n,
+          probable_separation = isTRUE(r$probable_separation),
+          n_train_ref = r$n_train_ref, n_train_comp = r$n_train_comp,
           ## a retrained model invalidates any external scoring of the previous one (modifyList drops NULL)
           external = NULL
         )), sex_label)
@@ -1734,7 +1803,8 @@ mod_diagnostic_server <- function(id, dataset, results) {
           nested_cv_auc = if (identical(r$headline_metric, "nested_cv")) round(r$nested_cv$pooled$auc, 4) else NA_real_,
           class_weight_mode = input$class_weight_mode %||% "equal",
           enet_alpha = r$enet$alpha, rf_mtry = r$rf$mtry, svm_cost = r$svm$cost, svm_kernel = r$svm$kernel,
-          small_stratum = isTRUE(r$small_stratum)
+          small_stratum = isTRUE(r$small_stratum), min_group_n = r$min_group_n,
+          probable_separation = isTRUE(r$probable_separation)
         ),
         seed = ARTHOMIX_TX_ML_SEED,
         packages = c("glmnet", "randomForest", "e1071", "caret", "pROC", "limma")
@@ -1777,10 +1847,12 @@ mod_diagnostic_server <- function(id, dataset, results) {
     diag_result_line <- function(sex_label, r) {
       if (!is.null(r)) {
         return(tagList(
-          p(strong("Result: "),
-            sprintf("%d genes, %d samples (%d vs %d), %s vs %s → CV-AUC logistic regression %.3f / elastic net %.3f / random forest %.3f / SVM %.3f.",
-                    r$n_input, r$n_samples, r$n_comp, r$n_ref, r$comp_group, r$ref_group,
-                    mean(r$lr$cv_auc, na.rm = TRUE), mean(r$enet$cv_auc, na.rm = TRUE), mean(r$rf$cv_auc, na.rm = TRUE), mean(r$svm$cv_auc, na.rm = TRUE))),
+          p(strong("Result: "), diag_result_summary_text(r)),
+          {
+            sep_txt <- diag_separation_warning_text(r)
+            if (!is.null(sep_txt))
+              p(class = "empty-note", style = "border-left: 3px solid #c0392b; padding-left: 8px;", icon("triangle-exclamation"), " ", sep_txt)
+          },
           if (isTRUE(r$small_stratum))
             p(class = "empty-note", style = "border-left: 3px solid #b8860b; padding-left: 8px;", icon("triangle-exclamation"),
               sprintf(
@@ -1944,14 +2016,17 @@ mod_diagnostic_server <- function(id, dataset, results) {
                        icon = icon("layer-group"), color = "purple", width = 4),
               valueBox(diag_hyperparam_value(rr), "Hyperparameter", icon = icon("sliders"), color = "yellow", width = 4)
             ),
-            if (isTRUE(rr$full_auc >= 0.95) && isTRUE((rr$full_auc - cv_mean) >= 0.25)) {
-              div(class = "empty-note", style = "border-left: 3px solid #c0392b; padding-left: 8px;",
-                  icon("triangle-exclamation"),
-                  sprintf(
-                    "Likely overfitting: Train AUC (%.3f) far exceeds %d-fold CV AUC (%.3f) with %d genes on %d samples%s. Trust the CV-AUC.",
-                    rr$full_auc, length(rr$cv_auc), cv_mean, r$n_input, r$n_samples,
-                    if (identical(rr$model_type, "lr")) " and no regularisation" else ""
-                  ))
+            {
+              note <- diag_overfit_note(rr$full_auc, cv_mean,
+                                        test_auc = if (isTRUE(rr$test$available)) rr$test$auc else NA_real_,
+                                        n_test = if (isTRUE(rr$test$available)) rr$test$n else r$n_test)
+              if (!is.null(note$text)) {
+                div(class = "empty-note",
+                    style = sprintf("border-left: 3px solid %s; padding-left: 8px;", if (identical(note$level, "substantial")) "#c0392b" else "#b8860b"),
+                    icon("triangle-exclamation"),
+                    sprintf(" %s (%d genes on %d training samples%s.)", note$text, r$n_input, r$n_samples,
+                            if (identical(rr$model_type, "lr")) ", logistic regression without regularisation" else ""))
+              }
             }
           )
         })

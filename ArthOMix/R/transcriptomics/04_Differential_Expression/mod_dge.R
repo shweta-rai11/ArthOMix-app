@@ -80,6 +80,37 @@ dge_clean_expr_matrix <- function(m) {
   list(mat = m, notes = notes)
 }
 
+## Columns that split the analysed samples (sex, dataset/batch/study, >= 2 levels)
+## but are not in the design, for the "not adjusted for" disclosure in the run
+## summary. A column that only repeats the partition of a design term or of an
+## already-listed column (e.g. batch == dataset) is not listed again.
+dge_unadjusted_terms <- function(meta, design_terms) {
+  if (is.null(meta) || !nrow(meta)) return(character(0))
+  design_terms <- intersect(design_terms %||% character(0), colnames(meta))
+  candidates <- colnames(meta)[tolower(colnames(meta)) %in% c("sex", "dataset", "batch", "study")]
+  candidates <- candidates[order(match(tolower(candidates), c("sex", "dataset", "batch", "study")))]
+  same_partition <- function(a, b) {
+    a <- as.character(a); b <- as.character(b)
+    ok <- !is.na(a) & !is.na(b)
+    a <- a[ok]; b <- b[ok]
+    n_pairs <- length(unique(paste(a, b, sep = "\r")))
+    n_pairs == length(unique(a)) && n_pairs == length(unique(b))
+  }
+  out <- character(0)
+  for (cl in setdiff(candidates, design_terms)) {
+    vals <- as.character(meta[[cl]])
+    if (length(unique(vals[!is.na(vals)])) < 2) next
+    if (any(vapply(c(design_terms, out), function(o) same_partition(meta[[cl]], meta[[o]]), logical(1)))) next
+    out <- c(out, cl)
+  }
+  out
+}
+
+dge_unadjusted_note <- function(terms) {
+  if (!length(terms)) return(NULL)
+  sprintf("This model is not adjusted for: %s", paste(terms, collapse = ", "))
+}
+
 mod_dge_ui <- function(id) {
   ns <- NS(id)
   tagList(
@@ -498,8 +529,7 @@ mod_dge_server <- function(id, dataset, results) {
           built <- interaction_build_design(grp, interact_var, if (length(other_covs)) covariate_df[, other_covs, drop = FALSE] else NULL)
           design <- built$design
           coef_target <- built$coef_names$interaction
-          aw <- limma::arrayWeights(expr_fit, design)
-          fit <- limma::lmFit(expr_fit, design, weights = aw)
+          fit <- tx_limma_weighted_fit(expr_fit, design)
           fit2 <- tryCatch(
             if (use_treat) limma::treat(fit, lfc = lfc_cut) else limma::eBayes(fit),
             error = function(e) validate(need(FALSE, paste("limma could not fit this contrast:", conditionMessage(e)))))
@@ -520,8 +550,7 @@ mod_dge_server <- function(id, dataset, results) {
           }, error = function(e) validate(need(FALSE, paste("Could not build a design matrix for this contrast/covariate combination:", conditionMessage(e)))))
           safe_levels <- make.names(levels(grp), unique = TRUE)
           colnames(design)[seq_len(nlevels(grp))] <- safe_levels
-          aw <- limma::arrayWeights(expr_fit, design)
-          fit <- limma::lmFit(expr_fit, design, weights = aw)
+          fit <- tx_limma_weighted_fit(expr_fit, design)
           cm <- limma::makeContrasts(contrasts = paste0(safe_levels[2], "-", safe_levels[1]), levels = design)
           fit2 <- tryCatch(
             if (use_treat) limma::treat(limma::contrasts.fit(fit, cm), lfc = lfc_cut) else limma::eBayes(limma::contrasts.fit(fit, cm)),
@@ -563,10 +592,12 @@ mod_dge_server <- function(id, dataset, results) {
         covariate_label <- sprintf(" adjusted for %s", paste(combined_covariates, collapse = ", "))
       }
 
+      not_adjusted_for <- dge_unadjusted_terms(meta, c(contrast_col, combined_covariates))
+
       list(
         table = tt, method = used_method, effect_mode = if (use_treat) "treat" else "posthoc",
         expr = expr, grp = grp, log2_transformed_for_fit = isTRUE(limma_needs_log2),
-        design_formula = design_formula, test_label = test_label,
+        design_formula = design_formula, test_label = test_label, not_adjusted_for = not_adjusted_for,
         n_ref = sum(grp == levels(grp)[1]), n_comp = sum(grp == levels(grp)[2]),
         label = paste0(comp_group, " vs ", ref_group, " (", contrast_col, ")", covariate_label)
       )
@@ -616,6 +647,7 @@ mod_dge_server <- function(id, dataset, results) {
         params = list(
           method = res$method, contrast = res$label, design_formula = res$design_formula,
           test = res$test_label, effect_mode = res$effect_mode %||% "posthoc",
+          not_adjusted_for = if (length(res$not_adjusted_for)) paste(res$not_adjusted_for, collapse = ", ") else "none",
           padj_cut = padj_cut, lfc_cut = lfc_cut,
           n_reference = res$n_ref, n_comparison = res$n_comp,
           n_tested = nrow(df), n_significant = sum(df$significant),
@@ -630,6 +662,7 @@ mod_dge_server <- function(id, dataset, results) {
         contrast = res$label,
         method = res$method,
         n_samples = res$n_ref + res$n_comp,
+        not_adjusted_for = res$not_adjusted_for %||% character(0),
         n_tested = nrow(df),
         n_significant = sum(df$significant),
         n_up = sum(df$direction == "Up"),
@@ -719,6 +752,12 @@ mod_dge_server <- function(id, dataset, results) {
       tagList(
         p(strong("Contrast: "), res$label, sprintf(" (n = %d vs %d, %s)", res$n_comp, res$n_ref, method_label)),
         p(strong("Model: "), tags$code(res$design_formula), sprintf(", %s.", res$test_label)),
+        {
+          unadj <- dge_unadjusted_note(res$not_adjusted_for)
+          if (!is.null(unadj))
+            p(class = "empty-note", style = "border-color: var(--color-warning, #f0ad4e);", icon("triangle-exclamation"),
+              sprintf(" %s. These columns vary across the analysed samples; add them under \"Additional covariates\" (or the second column) to adjust for them.", unadj))
+        },
         p(strong(format(nrow(df), big.mark = ",")), " genes tested, ",
           strong(format(n_sig, big.mark = ",")), " significant at the current cutoffs."),
         {

@@ -2,7 +2,11 @@
 
 tx_csv_safe <- function(x) {
   x <- as.character(x)
-  ifelse(grepl("^[=+\\-@]", x), paste0("'", x), x)
+  ## "-" goes first in the class: the old escaped-hyphen-in-the-middle pattern was
+  ## an invalid range in R's TRE regex engine and made every CSV download error (B-001).
+  bad <- grepl("^[-=+@]", x)
+  x[bad] <- paste0("'", x[bad])
+  x
 }
 
 fs_svm_rfe_rank <- function(X, y, cost = 1, tolerance = 0.001, class_weights = NULL) {

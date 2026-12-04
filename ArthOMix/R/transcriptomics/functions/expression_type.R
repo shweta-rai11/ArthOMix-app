@@ -80,3 +80,12 @@ tx_validate_expr_upload <- function(mat, declared_type) {
 
   list(ok = TRUE, mat = mat, note = if (length(notes) > 0) paste(notes, collapse = " ") else NULL)
 }
+
+## limma fit with array quality weights (limma::arrayWeights), the weighting the
+## Differential Expression tab uses. Sex Interaction Analysis calls the same helper
+## so both tabs fit the same weighted model. There is no unweighted fallback, as in
+## the DE tab: an error in the weight estimate stops the run.
+tx_limma_weighted_fit <- function(expr, design) {
+  aw <- limma::arrayWeights(expr, design)
+  limma::lmFit(expr, design, weights = aw)
+}
