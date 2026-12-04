@@ -1265,6 +1265,12 @@
       "Version": "1.46.0",
       "Source": "Bioconductor"
     },
+    "kernlab": {
+      "Package": "kernlab",
+      "Version": "0.9-33",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
     "km.ci": {
       "Package": "km.ci",
       "Version": "0.5-6",

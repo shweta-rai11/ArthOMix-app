@@ -17,6 +17,11 @@ ENV HOME=/home/hfuser
 COPY --chown=1000:1000 . /app
 RUN chmod +x /app/start.sh
 
+## CPU Basic has 2 vCPU: two background workers for Multi-Omics/long jobs, and a core
+## count to fall back on if cgroup detection fails inside the container.
+ENV ARTHOMIX_ASYNC_WORKERS=2 \
+    R_PARALLELLY_AVAILABLECORES_FALLBACK=2
+
 USER 1000
 EXPOSE 7860
 
