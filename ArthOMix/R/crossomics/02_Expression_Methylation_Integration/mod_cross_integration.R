@@ -467,7 +467,7 @@ mod_cross_integration_server <- function(id, cross_dataset, cross_results,
       ed <- plotly::event_data("plotly_click", source = ns("quadrant_src"))
       req(ed$key)
       row <- integ$df[integ$df$gene == ed$key[1], , drop = FALSE]
-      validate(need(nrow(row) >= 1, "Gene not found."))
+      arthomix_notify_validate(need(nrow(row) >= 1, "Gene not found."))
       showModal(cx_gene_detail_modal(row[1, , drop = FALSE], integ$pairing, gene_cpg_rows(row$gene[1])))
     })
 

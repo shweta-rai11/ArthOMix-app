@@ -10,6 +10,8 @@ source(file.path("R", "provenance.R"))
 ## as provenance.R.
 source(file.path("R", "bg_job.R"))
 source(file.path("R", "geo_fetch_job.R"))
+## validate() inside observers shows its message as a notification (guide 3.2).
+source(file.path("R", "notify_validate.R"))
 
 if (file.exists(".Renviron")) readRenviron(".Renviron")
 

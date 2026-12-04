@@ -534,7 +534,7 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
         fdr = input$sva_fdr %||% 0.05, dbeta = input$sva_dbeta %||% 0,
         direction = if (identical(input$sva_direction, "any")) NULL else input$sva_direction
       )
-    }, ignoreInit = TRUE)
+    })
 
     sva_has_run <- reactiveVal(FALSE)
     observeEvent(input$sva_run_btn, sva_has_run(TRUE), ignoreInit = TRUE)

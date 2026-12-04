@@ -80,7 +80,7 @@ mod_cross_biomarker_conv_server <- function(id, cross_dataset, cross_results = N
     })
 
     observeEvent(input$load_table_upload, {
-      validate(need(!is.null(input$upload_eqtl_file) || !is.null(input$upload_mqtl_file),
+      arthomix_notify_validate(need(!is.null(input$upload_eqtl_file) || !is.null(input$upload_mqtl_file),
                     "Upload at least one file (eQTL-MR and/or mQTL-MR)."))
       eqtl_res <- if (!is.null(input$upload_eqtl_file)) cx_bc_load_eqtl_upload(input$upload_eqtl_file$datapath, input$upload_eqtl_file$name) else NULL
       if (!is.null(eqtl_res) && !eqtl_res$ok) { showNotification(eqtl_res$error, type = "error", duration = 12); return() }

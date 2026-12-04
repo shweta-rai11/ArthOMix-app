@@ -314,7 +314,7 @@ mod_enrichment_server <- function(id, dataset, results = NULL) {
       sex_label <- input$panel_sex %||% "female"
       if (identical(src, "cross_ancestry") && identical(sex_label, "pooled")) sex_label <- "female"
       p <- panel_fns[[src]](sex_label)
-      validate(need(length(p$genes) > 0, "No genes available for this panel/sex."))
+      arthomix_notify_validate(need(length(p$genes) > 0, "No genes available for this panel/sex."))
       updateTextAreaInput(session, "gene_list", value = paste(p$genes, collapse = "\n"))
     })
 
@@ -429,7 +429,7 @@ mod_enrichment_server <- function(id, dataset, results = NULL) {
         string_png = fetch_string_network_png(genes),
         hub_table = hub_table
       )
-    }, ignoreInit = TRUE)
+    })
 
     observeEvent(result(), {
       r <- result()
@@ -443,7 +443,7 @@ mod_enrichment_server <- function(id, dataset, results = NULL) {
         n_significant = sum(r$table$qvalue < (input$qval_cut %||% 0.05), na.rm = TRUE),
         top_terms = utils::head(r$table$Description, 10)
       )
-    }, ignoreInit = TRUE)
+    })
 
     enrich_has_run <- reactiveVal(FALSE)
     observeEvent(input$run_btn, enrich_has_run(TRUE), ignoreInit = TRUE)

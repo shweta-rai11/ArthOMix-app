@@ -875,7 +875,9 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
     )
 
     ## Triggered by either "Merge datasets" or the example-path button.
+    ## A list() trigger is never NULL, so wait for a real click on either button (B-002).
     merged <- eventReactive(list(input$merge_btn, input$merge_use_example_btn), {
+      req(sum(c(input$merge_btn, input$merge_use_example_btn), na.rm = TRUE) > 0)
       if (identical(input$merge_mode, "example")) {
         return(example_live_merge())
       }
@@ -914,7 +916,7 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
       list(expr = merged_expr, meta = merged_meta, sources = paste(vapply(lst, `[[`, character(1), "label"), collapse = " + "), n_dup_features = n_dup_features,
            log2_applied = all(vapply(lst, function(x) isTRUE(x$log2_applied), logical(1))),
            batch_corrected = any(vapply(lst, function(x) isTRUE(x$batch_corrected), logical(1))))
-    }, ignoreInit = TRUE)
+    })
 
     output$merge_summary_ui <- renderUI({
       if (!isTRUE((input$merge_btn %||% 0) > 0) && !isTRUE((input$merge_use_example_btn %||% 0) > 0)) {
@@ -1880,7 +1882,7 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
         seed = NULL, packages = c("limma", "edgeR")
       ))
       res
-    }, ignoreInit = TRUE)
+    })
 
     output$meta_summary_ui <- renderUI({
       r <- tryCatch(meta_result(), error = arthomix_null_on_error)

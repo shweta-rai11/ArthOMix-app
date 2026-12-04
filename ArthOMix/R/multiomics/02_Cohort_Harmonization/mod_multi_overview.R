@@ -93,7 +93,7 @@ mod_multi_overview_server <- function(id, multi_dataset = NULL, multi_results = 
         matched_summary = ch_matched_sample_summary(ids),
         min_overlap = min_overlap
       )
-    }, ignoreInit = TRUE)
+    })
 
     output$overview_ui <- renderUI({
       h <- tryCatch(harmonization_result(), error = function(e) NULL)

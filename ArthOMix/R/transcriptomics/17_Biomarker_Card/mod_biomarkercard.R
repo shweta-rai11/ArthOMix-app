@@ -1915,7 +1915,7 @@ mod_biomarkercard_server <- function(id, dataset, results) {
       }
       validate(need(nrow(df) > 0, "No gene symbols were found in the uploaded file."))
       df
-    }, ignoreInit = TRUE)
+    })
 
     upload_resolution <- reactive({
       df <- upload_table(); req(df)
@@ -2003,7 +2003,7 @@ mod_biomarkercard_server <- function(id, dataset, results) {
            candidate_status = candidate_status, signature_membership = signature_membership,
            diagnostic_match = diagnostic_match, ncbi_summary = ncbi_summary, uniprot_name = uniprot_name,
            single_gene_diag = single_gene_diag, single_gene_cv = single_gene_cv)
-    }, ignoreInit = TRUE)
+    })
 
     ## Do NOT add ignoreInit here - it would swallow the first real click on this eventReactive-keyed observer.
     observeEvent(card_data(), {
@@ -2078,7 +2078,7 @@ mod_biomarkercard_server <- function(id, dataset, results) {
            universe_entrez = universe_entrez, entrez_in_universe = entrez_in_universe,
            ensembl_map = as.list(ensembl_map),
            universe_label = sprintf("%s gene(s) measured in the currently loaded dataset", format(length(universe_entrez), big.mark = ",")))
-    }, ignoreInit = TRUE)
+    })
 
     panel_enrich_data <- reactiveVal(NULL)
     panel_net_data <- reactiveVal(NULL)

@@ -844,14 +844,14 @@ mod_featureselection_server <- function(id, dataset, results) {
     # ignoreInit avoids an early req() halt before ref_group/comp_group have round-tripped to the server
     fs_result_female <- eventReactive(input$run_female_btn, {
       fs_build_sex("female", sex_levels()$female)
-    }, ignoreInit = TRUE)
+    })
     fs_result_male <- eventReactive(input$run_male_btn, {
       fs_build_sex("male", sex_levels()$male)
-    }, ignoreInit = TRUE)
+    })
     # sex_value = NULL skips the sex filter entirely, pooling every sample regardless of sex
     fs_result_pooled <- eventReactive(input$run_pooled_btn, {
       fs_build_sex("pooled", NULL)
-    }, ignoreInit = TRUE)
+    })
 
     # Mark each sex's fit stale on dataset switch (cleared by its Run button) so outputs show "not run yet".
     fs_stale <- reactiveValues(female = FALSE, male = FALSE, pooled = FALSE)

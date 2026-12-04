@@ -272,7 +272,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
         min_cpgs = input$d_mincpgs %||% 2, min_width = input$d_minwidth %||% 0, max_width = max_w,
         direction = if (identical(input$d_direction, "any")) NULL else input$d_direction
       )
-    }, ignoreInit = TRUE)
+    })
 
     d_has_run <- reactiveVal(FALSE)
     observeEvent(input$d_run_btn, d_has_run(TRUE), ignoreInit = TRUE)
@@ -649,7 +649,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
         cpg_p_raw = tt$P.Value,
         run_at = Sys.time()
       )
-    }), ignoreInit = TRUE)
+    }))
 
     observeEvent(svalive_result(), {
       r <- svalive_result()
@@ -1244,7 +1244,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
         lambda_gc = mod_methyl_lambda_gc(tt$P.Value), cpg_p_raw = tt$P.Value,
         run_at = Sys.time()
       )
-    }), ignoreInit = TRUE)
+    }))
 
     observeEvent(live_result(), {
       r <- live_result()

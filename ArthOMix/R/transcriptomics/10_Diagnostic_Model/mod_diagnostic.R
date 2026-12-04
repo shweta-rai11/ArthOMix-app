@@ -1207,7 +1207,7 @@ mod_diagnostic_server <- function(id, dataset, results) {
            ext_models = ext_models, panel_sex = panel_sex,
            cohort_label = d$source_label, cohort_source = d$source, sex_restricted = sex_restricted,
            n_panel = length(cand$genes))
-    }, ignoreInit = TRUE)
+    })
 
     ## Persists external-cohort scoring to shared results, so Biomarker Card's "External validation" row
     ## can reflect a real run. Only model-scoring runs persist. Do NOT add ignoreInit here - it would
@@ -1570,25 +1570,30 @@ mod_diagnostic_server <- function(id, dataset, results) {
       observeEvent(input[[bid]], { diag_valid$pooled <- TRUE; pooled_run_trigger(isolate(pooled_run_trigger()) + 1) }, ignoreInit = TRUE)
     })
 
+    ## Counters start at 0 (never NULL): wait for a real click instead of ignoreInit, which
+    ## discarded the first click whenever nothing had read the result before it (B-002).
     diag_result_female <- eventReactive(female_run_trigger(), {
+      req(female_run_trigger() > 0)
       diag_build_sex("female", sex_levels()$female)
-    }, ignoreInit = TRUE)
+    })
     diag_result_male <- eventReactive(male_run_trigger(), {
+      req(male_run_trigger() > 0)
       diag_build_sex("male", sex_levels()$male)
-    }, ignoreInit = TRUE)
+    })
     diag_result_pooled <- eventReactive(pooled_run_trigger(), {
+      req(pooled_run_trigger() > 0)
       diag_build_sex("pooled", NULL)
-    }, ignoreInit = TRUE)
+    })
 
     diag_leakagesafe_female <- eventReactive(input$run_female_leakagesafe_btn, {
       diag_build_leakagesafe_sex("female", sex_levels()$female, input$female_leakagesafe_k %||% 5)
-    }, ignoreInit = TRUE)
+    })
     diag_leakagesafe_male <- eventReactive(input$run_male_leakagesafe_btn, {
       diag_build_leakagesafe_sex("male", sex_levels()$male, input$male_leakagesafe_k %||% 5)
-    }, ignoreInit = TRUE)
+    })
     diag_leakagesafe_pooled <- eventReactive(input$run_pooled_leakagesafe_btn, {
       diag_build_leakagesafe_sex("pooled", NULL, input$pooled_leakagesafe_k %||% 5)
-    }, ignoreInit = TRUE)
+    })
 
     diag_leakagesafe_has_run <- reactiveValues(female = FALSE, male = FALSE, pooled = FALSE)
     observeEvent(input$run_female_leakagesafe_btn, diag_leakagesafe_has_run$female <- TRUE, ignoreInit = TRUE)

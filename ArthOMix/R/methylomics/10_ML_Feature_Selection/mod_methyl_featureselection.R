@@ -898,9 +898,9 @@ mod_methyl_featureselection_server <- function(id, dataset, results = NULL) {
            holdout_sample_ids = holdout_sample_ids, holdout_seed = if (length(holdout_sample_ids) > 0) (input$fs_holdout_seed %||% 1234) else NA_integer_)
     }
 
-    fs_filter_result_female <- eventReactive(input$run_female_btn, { fs_build_filters("female", fs_sex_value_for("female")) }, ignoreInit = TRUE)
-    fs_filter_result_male   <- eventReactive(input$run_male_btn,   { fs_build_filters("male",   fs_sex_value_for("male")) },   ignoreInit = TRUE)
-    fs_filter_result_pooled <- eventReactive(input$run_pooled_btn, { fs_build_filters("pooled", NULL) }, ignoreInit = TRUE)
+    fs_filter_result_female <- eventReactive(input$run_female_btn, { fs_build_filters("female", fs_sex_value_for("female")) })
+    fs_filter_result_male   <- eventReactive(input$run_male_btn,   { fs_build_filters("male",   fs_sex_value_for("male")) })
+    fs_filter_result_pooled <- eventReactive(input$run_pooled_btn, { fs_build_filters("pooled", NULL) })
 
     fs_filter_result_for <- function(sex_label) {
       if (isTRUE(fs_stale[[sex_label]])) return(NULL)
@@ -1872,7 +1872,7 @@ mod_methyl_featureselection_server <- function(id, dataset, results = NULL) {
       validate(need(!is.null(x) && identical(x$module, "mod_methyl_featureselection"),
                     loaded$error %||% "This doesn't look like a saved ML Feature Selection model from this app."))
       x
-    }, ignoreInit = TRUE)
+    })
 
     observeEvent(input$load_model_file, shinyjs::show(id = "loaded_model_wrap"), ignoreInit = TRUE)
 
