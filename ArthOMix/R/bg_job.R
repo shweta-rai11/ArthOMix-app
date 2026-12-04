@@ -91,6 +91,16 @@ arthomix_bg_source_and_call <- function(app_dir, source_files, fn, args) {
   do.call(fn, args)
 }
 
+## The copy of `fn` that is sent to the child. callr strips the environment only from its own
+## `func`; a function passed inside `args` is serialised with its enclosing environment. For a
+## function written inside a module server that is the whole module (session, reactive values,
+## every dataset it can reach): 823 MB per MOFA run on 2026-12-04. The child resets the
+## environment anyway, so drop it before sending.
+arthomix_bg_child_fn <- function(fn) {
+  environment(fn) <- globalenv()
+  fn
+}
+
 arthomix_bg_task <- function(fn, timeout_s = 1200, label = "This analysis",
                              app_dir = getwd(), source_files = arthomix_multiomics_source_files(app_dir)) {
   session <- shiny::getDefaultReactiveDomain()
@@ -115,7 +125,7 @@ arthomix_bg_task <- function(fn, timeout_s = 1200, label = "This analysis",
     .arthomix_bg_slots$queue <- setdiff(.arthomix_bg_slots$queue, ticket)
     .arthomix_bg_slots$running <- .arthomix_bg_slots$running + 1L; holds_slot <<- TRUE
     job <<- tryCatch(arthomix_bg_job_start(arthomix_bg_source_and_call,
-                       args = list(app_dir = app_dir, source_files = source_files, fn = fn, args = pending_args),
+                       args = list(app_dir = app_dir, source_files = source_files, fn = arthomix_bg_child_fn(fn), args = pending_args),
                        timeout_s = timeout_s),
                      error = function(e) { finish("error", error = simpleError(paste("Could not start the background process:", conditionMessage(e)))); NULL })
     !is.null(job)

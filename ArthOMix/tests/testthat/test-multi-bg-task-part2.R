@@ -164,3 +164,17 @@ test_that("without a running app the task runs inline (so module tests can mock)
     expect_identical(shiny::isolate(task$result()), 2)
   })
 })
+
+## 2026-12-04: the job function was serialised with its module environment (823 MB per MOFA
+## run on disk). Only the function itself may be sent to the child.
+test_that("the function sent to the background process does not carry its enclosing data", {
+  make_fn <- function() { big <- numeric(5e6); function(x) x + 1 }   # ~40 MB in the closure
+  fn <- make_fn()
+  expect_gt(length(serialize(fn, NULL)), 3e7)
+  sent <- arthomix_bg_child_fn(fn)
+  expect_lt(length(serialize(sent, NULL)), 1e6)   # source references only
+  expect_identical(sent(1), 2)
+  expect_identical(environment(fn)$big[1], 0)   # the caller's own copy is untouched
+  src <- paste(readLines(file.path(app_dir, "R", "bg_job.R")), collapse = "\n")
+  expect_match(src, "fn = arthomix_bg_child_fn(fn)", fixed = TRUE)
+})
