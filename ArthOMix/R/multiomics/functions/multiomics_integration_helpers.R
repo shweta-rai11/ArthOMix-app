@@ -347,7 +347,10 @@ mi_diablo_oof_auc <- function(X, Y, ncomp, keepX, design, distance = "max.dist",
         tuned <- tryCatch(suppressMessages(mixOmics::tune.block.splsda(
           X = Xtr, Y = ytr, ncomp = ncomp, test.keepX = inner_tune$grid, design = design,
           validation = "Mfold", folds = inner_folds, nrepeat = inner_tune$nrepeat %||% 1L,
-          dist = inner_tune$dist %||% dist_use, measure = "BER", progressBar = FALSE, near.zero.var = TRUE, scale = isTRUE(scale))), error = function(e) NULL)
+          dist = inner_tune$dist %||% dist_use, measure = "BER", progressBar = FALSE, near.zero.var = TRUE, scale = isTRUE(scale),
+          ## Without a seed mixOmics lets BiocParallel draw its own streams, which ignore
+          ## set.seed(): the same Seed gave a different BER/AUC in every new R process.
+          seed = as.integer(seed) * 1000L + r * 100L + f)), error = function(e) NULL)
         if (!is.null(tuned) && !is.null(tuned$choice.keepX)) keepX_f <- tuned$choice.keepX
         inner_keepx[[length(inner_keepx) + 1]] <- keepX_f
       }

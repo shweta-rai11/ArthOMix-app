@@ -269,7 +269,6 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       seed = input$seed %||% 1
     ))
 
-    SFC_RUN_WARN_SECS <- 60 ## typical SNF run is seconds; past this it's likely host contention, not a hang
 
     state <- reactiveValues(result = NULL, stability = NULL, error = NULL, submitted = FALSE, layers_used = NULL, sample_meta = NULL, dataset_label = NULL, started_at = NULL)
 
@@ -288,10 +287,13 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
     }
 
     if (isTRUE(ARTHOMIX_ASYNC_AVAILABLE)) {
-      run_task <- ExtendedTask$new(function(layers, params, carried) promises::future_promise(
-        if (is.null(carried)) sfc_snf_run_with_stability(layers, params) else sfc_carried_run_with_stability(carried, layers, params), seed = TRUE))
+      ## Own process, time limit, cancel and session-end cleanup (R/bg_job.R; B-023/B-027).
+      run_task <- arthomix_bg_task(function(layers, params, carried) {
+        if (is.null(carried)) sfc_snf_run_with_stability(layers, params) else sfc_carried_run_with_stability(carried, layers, params)
+      }, label = "SNF clustering")
+      arthomix_bg_task_cancel_on(input, "cancel_btn", run_task)
       observeEvent(input$run_btn, {
-        validate(need(isTRUE(sc_elig()$ok), sc_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(sc_elig()$ok), sc_elig()$reason))
         layers <- snapshot_inputs()
         p <- sc_params(); carried <- sc_carried()
         session$onFlushed(function() run_task$invoke(layers, p, carried), once = TRUE)
@@ -308,7 +310,7 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       run_running <- reactive(identical(run_task$status(), "running") || isTRUE(state$submitted))
     } else {
       observeEvent(input$run_btn, {
-        validate(need(isTRUE(sc_elig()$ok), sc_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(sc_elig()$ok), sc_elig()$reason))
         showNotification("Running SNF Clustering synchronously - the app will be briefly unresponsive.", type = "message", duration = 5)
         layers <- snapshot_inputs()
         carried <- sc_carried()
@@ -331,17 +333,8 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
 
     output$run_status_ui <- renderUI({
       if (!isTRUE(input$run_btn > 0)) return(NULL)
-      if (isTRUE(run_running())) {
-        elapsed <- if (!is.null(state$started_at)) as.numeric(difftime(Sys.time(), state$started_at, units = "secs")) else 0
-        invalidateLater(if (elapsed > SFC_RUN_WARN_SECS) 5000 else 3000)
-        if (elapsed > SFC_RUN_WARN_SECS) {
-          return(div(class = "empty-note", icon("triangle-exclamation"), sprintf(
-            " Still running after %ds - a typical SNF run finishes in a few seconds, so this is likely server load rather than a stuck run. It will complete and show results here once resources free up; no need to resubmit.",
-            round(elapsed)
-          )))
-        }
-        return(div(class = "empty-note", icon("spinner", class = "fa-spin"), " Running - see the Clusters tab once this finishes."))
-      }
+      ## Elapsed time, the time limit and Cancel are shown by the status line (R/bg_job.R).
+      if (isTRUE(run_running())) return(arthomix_bg_task_status_ui(run_task, ns("cancel_btn"), "Running SNF clustering"))
       if (!is.null(state$error)) return(mi_stop(state$error))
       if (!is.null(state$result)) return(mi_ok("Finished - see Clusters / Stability / Clinical / Features."))
       NULL
@@ -476,7 +469,7 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       req(state$result, state$layers_used)
       sfc_stability_run(state$layers_used, state$result$clusters, state$result$params,
                          n_resamples = input$st_n_resamples %||% 20, subsample_frac = input$st_subsample_frac %||% 0.8, seed = input$st_seed %||% 1)
-    }, ignoreInit = TRUE)
+    })
     output$st_custom_ui <- renderUI({
       stab <- tryCatch(st_custom(), error = function(e) NULL)
       if (is.null(stab)) return(NULL)
@@ -500,7 +493,7 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
     sens <- eventReactive(input$sens_run_btn, {
       req(state$result, state$layers_used)
       sfc_sensitivity_run(state$layers_used, state$result$params, state$result$clusters, seed = 1)
-    }, ignoreInit = TRUE)
+    })
     output$sens_ui <- renderUI({
       s <- tryCatch(sens(), error = function(e) NULL)
       if (is.null(s)) return(NULL)

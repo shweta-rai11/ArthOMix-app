@@ -365,12 +365,12 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
     mb_state <- reactiveValues(result = NULL, error = NULL, submitted = FALSE, outcome_used = NULL, layers_used = NULL, dataset_label = NULL)
 
     if (isTRUE(ARTHOMIX_ASYNC_AVAILABLE)) {
-      mb_task <- ExtendedTask$new(function(layers, outcome, ids, params, seed) {
-        promises::future_promise(mb_run_analysis(layers, outcome, ids, params, seed), seed = TRUE)
-      })
+      ## Own process, time limit, cancel and session-end cleanup (R/bg_job.R; B-024).
+      mb_task <- arthomix_bg_task(mb_run_analysis, label = "Biomarker Discovery")
+      arthomix_bg_task_cancel_on(input, "mb_cancel_btn", mb_task)
       observeEvent(input$run_btn, {
         v <- req(mb_val()); layers <- req(mb_final_layers())
-        validate(need(isTRUE(mb_elig()$ok), mb_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(mb_elig()$ok), mb_elig()$reason))
         outcome <- mb_outcome_full()
         mb_state$error <- NULL; mb_state$result <- NULL; mb_state$submitted <- TRUE
         mb_state$outcome_used <- outcome; mb_state$layers_used <- layers; mb_state$dataset_label <- mb_dataset()$label
@@ -389,7 +389,7 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
       mb_running <- reactive(identical(mb_task$status(), "running") || isTRUE(mb_state$submitted))
     } else {
       observeEvent(input$run_btn, {
-        validate(need(isTRUE(mb_elig()$ok), mb_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(mb_elig()$ok), mb_elig()$reason))
         showNotification("Running DIABLO synchronously - the app will be briefly unresponsive.", type = "message", duration = 5)
         v <- req(mb_val()); layers <- req(mb_final_layers())
         outcome <- mb_outcome_full()
@@ -413,7 +413,7 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
 
     output$run_status_ui <- renderUI({
       if (!isTRUE(input$run_btn > 0)) return(NULL)
-      if (isTRUE(mb_running())) return(div(class = "empty-note", icon("spinner", class = "fa-spin"), " Running - see the Signature/Performance/Stability tabs once this finishes."))
+      if (isTRUE(mb_running())) return(arthomix_bg_task_status_ui(mb_task, ns("mb_cancel_btn"), "Running Biomarker Discovery"))
       if (!is.null(mb_state$error)) return(mi_stop(mb_state$error))
       if (!is.null(mb_state$result)) return(mi_ok("Finished - see the Signature/Performance/Stability/Integration/Plots tabs."))
       NULL
@@ -832,14 +832,13 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
     }
 
     if (isTRUE(ARTHOMIX_ASYNC_AVAILABLE)) {
-      ss_task <- ExtendedTask$new(function(expr, meth, meta, outcome_col, covariate_col, sex_mode, engine, params) {
-        promises::future_promise(mss_run_stratified(expr, meth, meta, outcome_col, covariate_col, sex_mode, engine, params), seed = TRUE)
-      })
+      ss_task <- arthomix_bg_task(mss_run_stratified, label = "The sex-stratified analysis")
+      arthomix_bg_task_cancel_on(input, "ss_cancel_btn", ss_task)
       observeEvent(input$ss_run_btn, {
         layers <- req(mb_raw_layers()); d <- req(mb_dataset())
         req(input$outcome_col)
         sex_mode <- input$ss_sex_mode %||% "pooled"
-        validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column in this dataset's metadata - switch Sex stratification to \"All (pooled)\"."))
+        arthomix_notify_validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column in this dataset's metadata - switch Sex stratification to \"All (pooled)\"."))
         expr <- layers$Transcriptomics; meth <- layers$Methylomics
         meta <- d$sample_meta; outcome_col <- input$outcome_col
         covariate_col <- if (nzchar(input$ss_covariate %||% "")) input$ss_covariate else NULL
@@ -860,7 +859,7 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
     } else {
       observeEvent(input$ss_run_btn, {
         sex_mode <- input$ss_sex_mode %||% "pooled"
-        validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column in this dataset's metadata - switch Sex stratification to \"All (pooled)\"."))
+        arthomix_notify_validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column in this dataset's metadata - switch Sex stratification to \"All (pooled)\"."))
         showNotification("Running Sex-Stratified analysis synchronously - the app will be briefly unresponsive.", type = "message", duration = 5)
         ss_state$preselection <- mb_presel()
         res <- run_ss()
@@ -882,7 +881,7 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
 
     output$ss_run_status_ui <- renderUI({
       if (!isTRUE(input$ss_run_btn > 0)) return(NULL)
-      if (isTRUE(ss_running())) return(div(class = "empty-note", icon("spinner", class = "fa-spin"), " Running - nested CV can take a minute or more."))
+      if (isTRUE(ss_running())) return(arthomix_bg_task_status_ui(ss_task, ns("ss_cancel_btn"), "Running the sex-stratified analysis"))
       if (!is.null(ss_state$error)) return(mi_stop(ss_state$error))
       if (!is.null(ss_state$result)) return(mi_ok("Finished - see the results panel to the right."))
       NULL

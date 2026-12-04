@@ -291,7 +291,7 @@ mod_multi_dataset_server <- function(id, multi_dataset, multi_results = NULL) {
     loaded_table <- eventReactive(input$load_table_btn, {
       req(input$table_pick)
       multi_read_registry_table(input$table_pick)
-    }, ignoreInit = TRUE)
+    })
 
     observeEvent(input$load_table_btn, {
       res <- loaded_table()
@@ -418,40 +418,60 @@ mod_multi_dataset_server <- function(id, multi_dataset, multi_results = NULL) {
     })
     observeEvent(input$add_upload_block_btn, n_upload_blocks(min(MO_MAX_BLOCKS, n_upload_blocks() + 1)))
 
-    observeEvent(input$geo_autosplit_btn, {
-      res <- multi_geo_autosplit_fetch(input$geo_superseries_acc)
-      if (!isTRUE(res$ok)) {
-        geo_fetched$expression <- NULL; geo_fetched$methylation <- NULL
-        output$geo_autosplit_status <- renderUI(div(class = "empty-note", style = "border-color: var(--color-danger, #d9534f);", icon("triangle-exclamation"), sprintf(" %s", res$error)))
-        return()
-      }
-      geo_fetched$expression <- res$expression
-      geo_fetched$methylation <- res$methylation
-      output$geo_autosplit_status <- renderUI(div(class = "empty-note", icon("circle-check"), sprintf(
-        " Split %s into Transcriptomics (%s: %s samples x %s features) and Methylomics (%s: %s samples x %s features). Click \"Validate Datasets\" below to continue.",
-        res$accession,
-        res$expression$accession, format(nrow(res$expression$mat), big.mark = ","), format(ncol(res$expression$mat), big.mark = ","),
-        res$methylation$accession, format(nrow(res$methylation$mat), big.mark = ","), format(ncol(res$methylation$mat), big.mark = ",")
-      )))
+    ## GEO downloads run in a separate R process with a time limit and Cancel; they used to run
+    ## inside the Shiny process and could freeze the site for every visitor (B-007).
+    GEO_FETCH_TIMEOUT_S <- 600
+    geo_kind <- reactiveVal(NULL)
+    geo_task <- arthomix_bg_task(function(kind, acc_a, acc_b) {
+      if (identical(kind, "autosplit")) multi_geo_autosplit_fetch(acc_a) else multi_geo_dual_fetch(acc_a, acc_b)
+    }, timeout_s = GEO_FETCH_TIMEOUT_S, label = "The GEO download")
+    arthomix_bg_task_cancel_on(input, "geo_cancel_btn", geo_task)
+    geo_status_output <- function(kind) if (identical(kind, "autosplit")) "geo_autosplit_status" else "geo_dual_status"
+    start_geo_fetch <- function(kind, acc_a, acc_b = NULL) {
+      if (identical(isolate(geo_task$status()), "running")) return()
+      geo_kind(kind)
+      output[[geo_status_output(kind)]] <- renderUI(
+        if (identical(geo_task$status(), "running")) arthomix_bg_task_status_ui(geo_task, ns("geo_cancel_btn"), "Downloading from NCBI GEO", timeout_s = GEO_FETCH_TIMEOUT_S)
+      )
+      geo_task$invoke(kind, acc_a, acc_b)
+    }
+    observeEvent(input$geo_autosplit_btn, start_geo_fetch("autosplit", input$geo_superseries_acc))
+    observeEvent(input$geo_dual_btn, start_geo_fetch("dual", input$geo_dual_acc_a, input$geo_dual_acc_b))
+
+    observe({
+      res <- tryCatch(geo_task$result(), error = function(e) e)
+      if (inherits(res, "shiny.silent.error")) return()
+      kind <- isolate(geo_kind()) %||% "dual"
+      if (inherits(res, "error")) res <- list(ok = FALSE, error = conditionMessage(res))
+      isolate(apply_geo_result(kind, res))
     })
 
-    observeEvent(input$geo_dual_btn, {
-      res <- multi_geo_dual_fetch(input$geo_dual_acc_a, input$geo_dual_acc_b)
+    apply_geo_result <- function(kind, res) {
+      out_id <- geo_status_output(kind)
       if (!isTRUE(res$ok)) {
         geo_fetched$expression <- NULL; geo_fetched$methylation <- NULL
-        output$geo_dual_status <- renderUI(div(class = "empty-note", style = "border-color: var(--color-danger, #d9534f);", icon("triangle-exclamation"), sprintf(" %s", res$error)))
+        output[[out_id]] <- renderUI(div(class = "empty-note", style = "border-color: var(--color-danger, #d9534f);", icon("triangle-exclamation"), sprintf(" %s", res$error)))
         return()
       }
       geo_fetched$expression <- res$expression
       geo_fetched$methylation <- res$methylation
-      n_id_hit <- sum(!is.na(res$expression$meta$geo_title_patient_num)) + sum(!is.na(res$methylation$meta$geo_title_patient_num))
-      output$geo_dual_status <- renderUI(div(class = "empty-note", icon("circle-check"), sprintf(
-        " Fetched Transcriptomics (%s: %s samples x %s features) and Methylomics (%s: %s samples x %s features) independently.%s Click \"Validate Datasets\" below, then set up sample matching on the \"Sample Matching\" tab.",
-        res$expression$accession, format(nrow(res$expression$mat), big.mark = ","), format(ncol(res$expression$mat), big.mark = ","),
-        res$methylation$accession, format(nrow(res$methylation$mat), big.mark = ","), format(ncol(res$methylation$mat), big.mark = ","),
-        if (n_id_hit > 0) " A candidate shared patient-number column (\"geo_title_patient_num\") was detected from each series' sample titles." else " No shared per-sample title pattern was detected - you will need to pick a different metadata column, or supply a mapping file, on the Sample Matching tab."
-      )))
-    })
+      if (identical(kind, "autosplit")) {
+        output[[out_id]] <- renderUI(div(class = "empty-note", icon("circle-check"), sprintf(
+          " Split %s into Transcriptomics (%s: %s samples x %s features) and Methylomics (%s: %s samples x %s features). Click \"Validate Datasets\" below to continue.",
+          res$accession,
+          res$expression$accession, format(nrow(res$expression$mat), big.mark = ","), format(ncol(res$expression$mat), big.mark = ","),
+          res$methylation$accession, format(nrow(res$methylation$mat), big.mark = ","), format(ncol(res$methylation$mat), big.mark = ",")
+        )))
+      } else {
+        n_id_hit <- sum(!is.na(res$expression$meta$geo_title_patient_num)) + sum(!is.na(res$methylation$meta$geo_title_patient_num))
+        output[[out_id]] <- renderUI(div(class = "empty-note", icon("circle-check"), sprintf(
+          " Fetched Transcriptomics (%s: %s samples x %s features) and Methylomics (%s: %s samples x %s features) independently.%s Click \"Validate Datasets\" below, then set up sample matching on the \"Sample Matching\" tab.",
+          res$expression$accession, format(nrow(res$expression$mat), big.mark = ","), format(ncol(res$expression$mat), big.mark = ","),
+          res$methylation$accession, format(nrow(res$methylation$mat), big.mark = ","), format(ncol(res$methylation$mat), big.mark = ","),
+          if (n_id_hit > 0) " A candidate shared patient-number column (\"geo_title_patient_num\") was detected from each series' sample titles." else " No shared per-sample title pattern was detected - you will need to pick a different metadata column, or supply a mapping file, on the Sample Matching tab."
+        )))
+      }
+    }
 
     lapply(seq_len(MO_MAX_BLOCKS), function(i) {
       ubid <- mo_block_id(i, "upload")
@@ -854,7 +874,7 @@ mod_multi_dataset_server <- function(id, multi_dataset, multi_results = NULL) {
         return()
       }
       ov <- tryCatch(overlap(), error = function(e) NULL)
-      validate(need(!is.null(ov) && isTRUE(ov$ok) && ov$n_shared >= 3, "Need at least 3 matched samples across datasets before preprocessing."))
+      arthomix_notify_validate(need(!is.null(ov) && isTRUE(ov$ok) && ov$n_shared >= 3, "Need at least 3 matched samples across datasets before preprocessing."))
       matched <- ov$shared_ids
       use_mats <- ov$mats %||% raw$mats
 
@@ -1138,17 +1158,17 @@ mod_multi_dataset_server <- function(id, multi_dataset, multi_results = NULL) {
         return()
       }
       chosen <- input$active_layers
-      validate(need(length(chosen) >= 2, "Select at least two compatible datasets."))
+      arthomix_notify_validate(need(length(chosen) >= 2, "Select at least two compatible datasets."))
       cmp <- compat()
       bad <- intersect(chosen, names(Filter(function(p) p$status$level == "not_compatible", cmp$per_layer)))
-      validate(need(length(bad) == 0, sprintf("\"%s\" is marked Not Compatible and cannot be used for analysis.", paste(bad, collapse = ", "))))
+      arthomix_notify_validate(need(length(bad) == 0, sprintf("\"%s\" is marked Not Compatible and cannot be used for analysis.", paste(bad, collapse = ", "))))
 
-      validate(need(!is.null(proc$scaled_mats), "Preprocess the selected datasets first (Preprocessing tab: \"Apply normalization, filtering, and scaling\") before activating them."))
+      arthomix_notify_validate(need(!is.null(proc$scaled_mats), "Preprocess the selected datasets first (Preprocessing tab: \"Apply normalization, filtering, and scaling\") before activating them."))
       final_mats <- if (!is.null(proc$batch_corrected) && !is.null(input$batch_layer)) {
         c(proc$scaled_mats[setdiff(names(proc$scaled_mats), input$batch_layer)], setNames(list(proc$batch_corrected), input$batch_layer))
       } else proc$scaled_mats
       final_mats <- final_mats[intersect(names(final_mats), chosen)]
-      validate(need(length(final_mats) >= 2, "At least two of the selected datasets must have been preprocessed before activating them."))
+      arthomix_notify_validate(need(length(final_mats) >= 2, "At least two of the selected datasets must have been preprocessed before activating them."))
 
       ov_now <- tryCatch(overlap(), error = function(e) NULL)
       layer_meta <- lapply(names(final_mats), function(nm) list(

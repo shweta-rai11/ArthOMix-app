@@ -7,6 +7,8 @@ suppressWarnings(suppressMessages(
 ))
 source_from_app_root(file.path("R", "multiomics", "functions", "multiomics_helpers.R"))
 source_from_app_root(file.path("R", "multiomics", "01_Data_Workspace", "multiomics_dataset_helpers.R"))
+## mo_apply_matching() normalises IDs with ch_normalize_id() from the cohort-harmonisation helpers.
+source_from_app_root(file.path("R", "multiomics", "02_Cohort_Harmonization", "cohort_harmonization_helpers.R"))
 source_from_app_root(file.path("R", "multiomics", "functions", "multiomics_plots.R"))
 source_from_app_root(file.path("R", "multiomics", "01_Data_Workspace", "mod_multi_dataset.R"))
 

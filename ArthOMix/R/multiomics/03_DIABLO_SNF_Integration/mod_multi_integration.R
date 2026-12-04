@@ -277,12 +277,12 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
     }
 
     if (isTRUE(ARTHOMIX_ASYNC_AVAILABLE)) {
-      diablo_task <- ExtendedTask$new(function(layers, outcome, ids, params) {
-        promises::future_promise(mi_diablo_run(layers, outcome, ids, params), seed = TRUE)
-      })
+      ## Own process, time limit, cancel and session-end cleanup (R/bg_job.R; B-021/B-028).
+      diablo_task <- arthomix_bg_task(mi_diablo_run, label = "DIABLO")
+      arthomix_bg_task_cancel_on(input, "d_cancel_btn", diablo_task)
       observeEvent(input$d_run_btn, {
         v <- req(val_for_blocks(input$d_blocks)); d <- req(mi_dataset())
-        validate(need(isTRUE(diablo_elig()$ok), diablo_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(diablo_elig()$ok), diablo_elig()$reason))
         layers <- d$layers[input$d_blocks]
         outcome <- stats::setNames(d$sample_meta[[input$outcome_col]], rownames(d$sample_meta))
         diablo_state$error <- NULL
@@ -305,7 +305,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
       diablo_running <- reactive(identical(diablo_task$status(), "running") || isTRUE(diablo_state$submitted))
     } else {
       observeEvent(input$d_run_btn, {
-        validate(need(isTRUE(diablo_elig()$ok), diablo_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(diablo_elig()$ok), diablo_elig()$reason))
         showNotification("Running DIABLO synchronously - the app will be briefly unresponsive.", type = "message", duration = 5)
         diablo_state$outcome_used <- stats::setNames(mi_dataset()$sample_meta[[input$outcome_col]], rownames(mi_dataset()$sample_meta))
         diablo_state$outcome_col_used <- input$outcome_col
@@ -329,7 +329,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
 
     output$d_run_status_ui <- renderUI({
       if (!isTRUE(input$d_run_btn > 0)) return(NULL)
-      if (isTRUE(diablo_running())) return(div(class = "empty-note", icon("spinner", class = "fa-spin"), " Running DIABLO - see the results panel once this finishes."))
+      if (isTRUE(diablo_running())) return(arthomix_bg_task_status_ui(diablo_task, ns("d_cancel_btn"), "Running DIABLO"))
       if (!is.null(diablo_state$error)) return(mi_stop(diablo_state$error))
       if (!is.null(diablo_state$result)) return(mi_ok("Finished - see the results panel to the right."))
       NULL
@@ -592,9 +592,10 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
     }
 
     if (isTRUE(ARTHOMIX_ASYNC_AVAILABLE)) {
-      snf_task <- ExtendedTask$new(function(layers, params) promises::future_promise(mi_snf_run(layers, params), seed = TRUE))
+      snf_task <- arthomix_bg_task(mi_snf_run, label = "SNF")
+      arthomix_bg_task_cancel_on(input, "s_cancel_btn", snf_task)
       observeEvent(input$s_run_btn, {
-        validate(need(isTRUE(snf_elig()$ok), snf_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(snf_elig()$ok), snf_elig()$reason))
         d <- req(mi_dataset()); v <- req(val_for_blocks(input$s_blocks))
         layers <- lapply(d$layers[input$s_blocks], function(m) m[v$shared_ids, , drop = FALSE])
         snf_state$error <- NULL
@@ -614,7 +615,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
       snf_running <- reactive(identical(snf_task$status(), "running") || isTRUE(snf_state$submitted))
     } else {
       observeEvent(input$s_run_btn, {
-        validate(need(isTRUE(snf_elig()$ok), snf_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(snf_elig()$ok), snf_elig()$reason))
         showNotification("Running SNF synchronously (future/promises not installed).", type = "message", duration = 5)
         d <- req(mi_dataset()); v <- req(val_for_blocks(input$s_blocks))
         snf_state$layers_used <- lapply(d$layers[input$s_blocks], function(m) m[v$shared_ids, , drop = FALSE]); snf_state$sample_meta <- d$sample_meta; snf_state$dataset_label <- d$label; snf_state$preselection <- mi_presel()
@@ -637,7 +638,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
 
     output$s_run_status_ui <- renderUI({
       if (!isTRUE(input$s_run_btn > 0)) return(NULL)
-      if (isTRUE(snf_running())) return(div(class = "empty-note", icon("spinner", class = "fa-spin"), " Running SNF - see the results panel once this finishes."))
+      if (isTRUE(snf_running())) return(arthomix_bg_task_status_ui(snf_task, ns("s_cancel_btn"), "Running SNF"))
       if (!is.null(snf_state$error)) return(mi_stop(snf_state$error))
       if (!is.null(snf_state$result)) return(mi_ok("Finished - see the results panel to the right."))
       NULL
@@ -776,7 +777,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
       ## either the DIABLO run or the single-omics baselines used an outcome-selected panel
       out$preselection <- mi_presel() %||% diablo_state$preselection
       out
-    }, ignoreInit = TRUE)
+    })
     output$c_supervised_ui <- renderUI({
       res <- tryCatch(c_supervised(), error = function(e) NULL)
       if (is.null(res)) return(NULL)
@@ -802,7 +803,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
 
     c_unsupervised <- eventReactive(input$c_run_unsupervised, {
       mi_compare_unsupervised(snf_state$result)
-    }, ignoreInit = TRUE)
+    })
     output$c_unsupervised_ui <- renderUI({
       res <- tryCatch(c_unsupervised(), error = function(e) NULL)
       if (is.null(res)) return(NULL)
@@ -908,14 +909,13 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
     }
 
     if (isTRUE(ARTHOMIX_ASYNC_AVAILABLE)) {
-      ss_task <- ExtendedTask$new(function(expr, meth, meta, outcome_col, covariate_col, sex_mode, engine, params) {
-        promises::future_promise(mss_run_stratified(expr, meth, meta, outcome_col, covariate_col, sex_mode, engine, params), seed = TRUE)
-      })
+      ss_task <- arthomix_bg_task(mss_run_stratified, label = "The sex-stratified analysis")
+      arthomix_bg_task_cancel_on(input, "ss_cancel_btn", ss_task)
       observeEvent(input$ss_run_btn, {
         d <- req(mi_dataset())
         req(input$outcome_col, input$ss_expr_block, input$ss_meth_block)
         sex_mode <- input$ss_sex_mode %||% "pooled"
-        validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column found. Switch Sex stratification to \"All (pooled)\", or use a dataset with a Sex/Gender column."))
+        arthomix_notify_validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column found. Switch Sex stratification to \"All (pooled)\", or use a dataset with a Sex/Gender column."))
         expr <- d$layers[[input$ss_expr_block]]; meth <- d$layers[[input$ss_meth_block]]
         meta <- d$sample_meta; outcome_col <- input$outcome_col
         covariate_col <- if (nzchar(input$ss_covariate %||% "")) input$ss_covariate else NULL
@@ -936,7 +936,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
     } else {
       observeEvent(input$ss_run_btn, {
         sex_mode <- input$ss_sex_mode %||% "pooled"
-        validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column found. Switch Sex stratification to \"All (pooled)\", or use a dataset with a Sex/Gender column."))
+        arthomix_notify_validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column found. Switch Sex stratification to \"All (pooled)\", or use a dataset with a Sex/Gender column."))
         showNotification("Running Sex-Stratified analysis synchronously (future/promises not installed) - the app will be briefly unresponsive.", type = "message", duration = 5)
         ss_state$preselection <- mi_presel()
         res <- run_ss()
@@ -958,7 +958,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
 
     output$ss_run_status_ui <- renderUI({
       if (!isTRUE(input$ss_run_btn > 0)) return(NULL)
-      if (isTRUE(ss_running())) return(div(class = "empty-note", icon("spinner", class = "fa-spin"), " Running - nested CV can take a minute or more."))
+      if (isTRUE(ss_running())) return(arthomix_bg_task_status_ui(ss_task, ns("ss_cancel_btn"), "Running the sex-stratified analysis"))
       if (!is.null(ss_state$error)) return(mi_stop(ss_state$error))
       if (!is.null(ss_state$result)) return(mi_ok("Finished - see the results panel to the right."))
       NULL

@@ -628,7 +628,10 @@ multi_geo_layer_fetch <- function(accession) {
   }
   acc <- toupper(trimws(accession %||% ""))
   if (!grepl("^GSE[0-9]+$", acc)) return(list(ok = FALSE, error = "Enter a valid GEO Series accession, e.g. GSE12345."))
-  gset <- tryCatch(suppressMessages(GEOquery::getGEO(acc, GSEMatrix = TRUE)), error = function(e) e)
+  ## Longer download timeout and a per-process download cache (B-007); this runs in a background process.
+  options(timeout = max(300, getOption("timeout", 60)))
+  destdir <- file.path(tempdir(), "arthomix_geo_cache"); dir.create(destdir, showWarnings = FALSE, recursive = TRUE)
+  gset <- tryCatch(suppressMessages(GEOquery::getGEO(acc, GSEMatrix = TRUE, destdir = destdir)), error = function(e) e)
   if (inherits(gset, "error") || !is.list(gset) || length(gset) == 0) {
     return(list(ok = FALSE, error = sprintf("Could not fetch %s from GEO - check the accession is a Series (GSExxxxx), not a Sample (GSM) or Platform (GPL) ID.", acc)))
   }
