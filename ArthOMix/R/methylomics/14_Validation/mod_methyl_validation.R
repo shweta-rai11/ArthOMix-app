@@ -132,7 +132,8 @@ vld_do_run_external <- function(mid, spec, m, cohort, vms, vruns) {
   key <- paste(mid, m$analysis_type, paste(m$feature_ids, collapse = "|"))
   vruns[[key]] <- list(model_id = mid, label = spec$label, analysis_type = m$analysis_type, feature_ids = m$feature_ids,
                         threshold = m$threshold, train_metrics = m$train_metrics, train_roc = m$train_roc, cv_roc = m$cv_roc,
-                        ext_metrics = met, ext_roc = roc, n_used = nrow(Xv), n_dropped = sum(!complete), ran_at = vms$ran_at)
+                        ext_metrics = met, ext_roc = roc, n_used = nrow(Xv), n_dropped = sum(!complete), ran_at = vms$ran_at,
+                        cohort = cohort$label %||% cohort$source %||% "loaded cohort")
 
   showNotification(sprintf("%s: external validation complete (n=%d, external AUC = %.3f).", spec$label, nrow(Xv), roc$auc), type = "message")
   invisible(TRUE)
@@ -352,6 +353,9 @@ mod_methyl_validation_server <- function(id, dataset, results = NULL) {
     )
     vhist <- reactiveValues(rows = list())
     vruns <- reactiveValues()
+    ## Publish this session's external-validation runs so the Biomarker Card reports the same
+    ## numbers as this module instead of only the stored pipeline AUC (B-014).
+    if (!is.null(results)) observe({ results$validation_runs <- reactiveValuesToList(vruns) })
     compare_state <- reactiveValues(generated = FALSE, bundles = NULL)
 
     avail_models <- reactive({ results$diagnostic_models %||% list() })
@@ -655,7 +659,7 @@ mod_methyl_validation_server <- function(id, dataset, results = NULL) {
 
     observeEvent(input$compare_roc_btn, {
       sel <- input$compare_select
-      validate(need(length(sel) > 0, "Select at least one run to compare."))
+      arthomix_notify_validate(need(length(sel) > 0, "Select at least one run to compare."))
       all_runs <- shiny::reactiveValuesToList(vruns)
       bundles <- stats::setNames(lapply(sel, function(k) switch(input$compare_curve,
                     ext = all_runs[[k]]$ext_roc, train = all_runs[[k]]$train_roc, cv = all_runs[[k]]$cv_roc$overall)),
