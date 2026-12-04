@@ -45,23 +45,6 @@ mod_methyl_dataset_ui <- function(id) {
             column(4, textInput(ns("geo_accession"), NULL, placeholder = "GSE12345", width = "100%")),
             column(3, actionButton(ns("geo_fetch_btn"), "Fetch", icon = icon("download"), class = "btn-primary btn-sm", width = "100%"))
           ),
-          tags$script(HTML(sprintf(
-            "document.addEventListener('click', function(e) {
-               var btn = e.target.closest('#%s');
-               if (!btn) return;
-               var statusDiv = document.getElementById('%s');
-               if (!statusDiv) return;
-               btn.disabled = true;
-               statusDiv.innerHTML = '<div class=\"empty-note\"><i class=\"fas fa-spinner fa-spin\" role=\"presentation\"></i> Fetching from NCBI GEO - this can take anywhere from a few seconds to a couple of minutes depending on the series size and NCBI\\'s current load. This app is unresponsive to other actions while it fetches - please don\\'t navigate away or click Fetch again.</div>';
-               var observer = new MutationObserver(function() {
-                 var liveBtn = document.getElementById('%s');
-                 if (liveBtn) liveBtn.disabled = false;
-                 observer.disconnect();
-               });
-               observer.observe(statusDiv, { childList: true, subtree: true });
-             });",
-            ns("geo_fetch_btn"), ns("geo_fetch_status"), ns("geo_fetch_btn")
-          ))),
           uiOutput(ns("geo_fetch_status")),
           uiOutput(ns("geo_platform_ui")),
           uiOutput(ns("geo_column_mapping")),
@@ -216,7 +199,8 @@ mod_methyl_dataset_server <- function(id, methyl_dataset) {
 
     if (isTRUE(ARTHOMIX_ASYNC_AVAILABLE)) {
       preloaded_task <- ExtendedTask$new(function() {
-        promises::future_promise(load_default_meth_matrix())
+        ## cache = FALSE: the worker must not keep its own 2.2 GB copy; the observer below caches it here (B-008).
+        promises::future_promise(load_default_meth_matrix(cache = FALSE))
       })
 
       observeEvent(input$load_preloaded_btn, {
@@ -486,28 +470,10 @@ mod_methyl_dataset_server <- function(id, methyl_dataset) {
       ))
     })
 
-    geo_fetch_result <- eventReactive(input$geo_fetch_btn, {
-      if (!requireNamespace("GEOquery", quietly = TRUE)) {
-        return(simpleError("The GEOquery package isn't installed here. Install it with BiocManager::install(\"GEOquery\") to fetch by GEO accession, or use \"Upload your own data\" instead."))
-      }
-      acc <- toupper(trimws(input$geo_accession %||% ""))
-      if (!grepl("^GSE[0-9]+$", acc)) {
-        return(simpleError("Enter a valid GEO Series accession, e.g. GSE12345."))
-      }
-      tryCatch({
-        gset <- tryCatch(
-          suppressMessages(GEOquery::getGEO(acc, GSEMatrix = TRUE)),
-          error = function(e) {
-            if (!grepl("series_data_table_begin", conditionMessage(e), fixed = TRUE)) stop(e)
-            suppressMessages(GEOquery::getGEO(acc, GSEMatrix = TRUE, getGPL = FALSE))
-          }
-        )
-        if (!is.list(gset) || length(gset) == 0) {
-          stop(paste(acc, "returned no series matrix from GEO - check the accession is a Series (GSExxxxx), not a Sample (GSM) or Platform (GPL) ID."))
-        }
-        list(acc = acc, platforms = gset)
-      }, error = function(e) e)
-    })
+    ## Runs in a background R process with a time limit and a Cancel button (B-007), so a
+    ## slow NCBI response no longer freezes the app for every visitor.
+    geo_fetch <- arthomix_geo_fetch_controller(input, session)
+    geo_fetch_result <- geo_fetch$result
 
     output$geo_platform_ui <- renderUI({
       res <- geo_fetch_result()
@@ -560,8 +526,11 @@ mod_methyl_dataset_server <- function(id, methyl_dataset) {
     })
 
     output$geo_fetch_status <- renderUI({
+      running_ui <- geo_fetch$status_ui()
+      if (!is.null(running_ui)) return(running_ui)
       req(input$geo_fetch_btn)
       res <- geo_fetch_result()
+      req(res)
       if (inherits(res, "error")) {
         return(div(class = "empty-note", icon("triangle-exclamation"), paste("Could not fetch from GEO:", conditionMessage(res))))
       }

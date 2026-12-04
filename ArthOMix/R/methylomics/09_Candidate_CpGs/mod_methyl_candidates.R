@@ -589,7 +589,7 @@ mod_methyl_candidates_server <- function(id, dataset, results = NULL) {
       list(table = out, flank = flank,
            n_dmr_tested = nrow(d$dmr), n_dmr_passing = nrow(dmr_f), n_cpg_tested = nrow(ma),
            n_overlap_cpgs = length(unique(out$cpg)), n_overlap_dmrs = length(unique(out$dmr_id)))
-    }, ignoreInit = TRUE)
+    })
 
     ov_has_run <- reactiveVal(FALSE)
     observeEvent(input$overlap_run_btn, ov_has_run(TRUE), ignoreInit = TRUE)
@@ -684,7 +684,7 @@ mod_methyl_candidates_server <- function(id, dataset, results = NULL) {
       res$fdr <- stats::p.adjust(res$p_value, method = "BH")
       res <- res[order(res$p_value), , drop = FALSE]
       list(table = res, total_universe = total_n, total_overlap = total_overlap, n_modules = nrow(res))
-    }, ignoreInit = TRUE)
+    })
 
     modov_has_run <- reactiveVal(FALSE)
     observeEvent(input$modoverlap_run_btn, modov_has_run(TRUE), ignoreInit = TRUE)
@@ -824,7 +824,7 @@ mod_methyl_candidates_server <- function(id, dataset, results = NULL) {
       df$candidate_score <- round(score, 4)
       df <- df[order(-df$candidate_score), , drop = FALSE]
       list(table = df, factors_used = unique(factors_used), mode = mode, n = nrow(df))
-    }, ignoreInit = TRUE)
+    })
 
     cand_has_run <- reactiveVal(FALSE)
     observeEvent(input$cand_apply_btn, cand_has_run(TRUE), ignoreInit = TRUE)

@@ -52,6 +52,20 @@ cohort_strategy_note <- function(strategy, tbl) {
     if (any(small(n))) return(list(ok = TRUE, warn = TRUE,
       text = sprintf("%s group contains only %d samples. Estimates may be unstable.",
                      names(n)[small(n)][1], n[small(n)][1])))
+    ## The totals are fine, but a small sex-by-group cell must still be named here, or this line
+    ## contradicts the small-stratum warnings shown for the other strategies (B-006).
+    if (has_sex) {
+      nf <- cells("Female"); nm <- cells("Male")
+      small_f <- nf < COHORT_STRATUM_WARN_N; small_m <- nm < COHORT_STRATUM_WARN_N
+      if (any(small_f) || any(small_m)) {
+        col <- if (any(small_f)) "Female" else "Male"
+        nn <- if (any(small_f)) nf else nm
+        i <- which(nn < COHORT_STRATUM_WARN_N)[1]
+        return(list(ok = TRUE, warn = FALSE, text = sprintf(
+          "Every group has enough samples in total, but the %s %s group has only %d. Sex-adjusted results are usable; anything estimated within that sex will be unstable.",
+          tolower(col), names(nn)[i], nn[i])))
+      }
+    }
     return(list(ok = TRUE, warn = FALSE, text = "Every group has enough samples."))
   }
   if (!has_sex) return(list(ok = FALSE, warn = FALSE, text = "No usable sex column - this strategy needs one."))

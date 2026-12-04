@@ -6,6 +6,10 @@ source("data_paths.R")
 ## Shared provenance-record + diagnostics helpers; sourced here (not only via Shiny's R/ auto-load)
 ## so tests and scripts that source global.R alone also get arthomix_null_on_error()/arthomix_quiet().
 source(file.path("R", "provenance.R"))
+## Background jobs and the background GEO fetch (B-007, B-016); sourced here for the same reason
+## as provenance.R.
+source(file.path("R", "bg_job.R"))
+source(file.path("R", "geo_fetch_job.R"))
 
 if (file.exists(".Renviron")) readRenviron(".Renviron")
 
@@ -162,8 +166,11 @@ suppressPackageStartupMessages({
   library(ggraph)
 })
 
-## detectCores() can be NA in containers and WGCNA needs nThreads >= 2, so fall back and floor at 2.
-n_wgcna_cores <- parallel::detectCores()
+## parallel::detectCores() reports the host's cores, not the container's CPU quota (on the
+## 2-vCPU Space it can see dozens), so WGCNA oversubscribed the CPUs. availableCores()
+## honours cgroup quotas and R_PARALLELLY_AVAILABLECORES_FALLBACK. WGCNA needs
+## nThreads >= 2, so floor at 2.
+n_wgcna_cores <- tryCatch(as.integer(future::availableCores()), error = function(e) NA_integer_)
 if (is.na(n_wgcna_cores)) n_wgcna_cores <- 2L
 suppressMessages(
   WGCNA::enableWGCNAThreads(nThreads = max(2, n_wgcna_cores - 2))
@@ -286,7 +293,12 @@ load_default_meth_qc_sexcheck <- function() {
   as.data.frame(data.table::fread(METH_QC_PCA_SEXCHECK_CSV, showProgress = FALSE))
 }
 
-load_default_meth_matrix <- function() {
+## The preloaded beta matrix is 412,492 x 689 doubles (2.2 GB in memory). Two things here used
+## to multiply that (B-008): subsetting to the matched samples copied the whole matrix even when
+## every column already matched, and a background worker that loaded it kept its own cached copy
+## for the life of the worker on top of the main process's. Pass cache = FALSE when calling this
+## from a future/background process; the caller caches the returned value.
+load_default_meth_matrix <- function(cache = TRUE) {
   key <- "meth_default_matrix"
   if (!is.null(.arthomix_cache[[key]])) return(.arthomix_cache[[key]])
   if (!METH_RAW_DATA_AVAILABLE) return(NULL)
@@ -296,11 +308,11 @@ load_default_meth_matrix <- function() {
   pheno$sample <- as.character(pheno$gsm)
 
   common <- intersect(colnames(beta), pheno$sample)
-  beta  <- beta[, common, drop = FALSE]
+  if (!identical(common, colnames(beta))) beta <- beta[, common, drop = FALSE]
   pheno <- pheno[match(common, pheno$sample), , drop = FALSE]
 
   result <- list(beta = beta, pheno = pheno)
-  .arthomix_cache[[key]] <- result
+  if (isTRUE(cache)) .arthomix_cache[[key]] <- result
   result
 }
 

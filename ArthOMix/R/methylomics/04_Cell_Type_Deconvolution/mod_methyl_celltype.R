@@ -282,6 +282,20 @@ methyl_ct_compare_methods <- function(beta_mat, ref_mat, methods = c("CP", "RPC"
   list(ok = TRUE, fractions_by_method = results, failures = failures)
 }
 
+## Arguments for methyl_ct_compare_methods() with the working matrix cut to the reference CpGs
+## first, so only the rows EpiDISH uses are copied to the background process (B-016).
+methyl_ct_compare_args <- function(beta_mat, ref_mat, methods, ...) {
+  common <- intersect(rownames(beta_mat), rownames(ref_mat))
+  c(list(beta_mat = beta_mat[common, , drop = FALSE], ref_mat = ref_mat, methods = methods), list(...))
+}
+
+## Runs in a fresh R process (see R/bg_job.R): the two functions it needs are passed in.
+methyl_ct_compare_bg_worker <- function(args, run_fn, compare_fn) {
+  assign("methyl_ct_run_epidish", run_fn, envir = globalenv())
+  environment(compare_fn) <- globalenv()
+  do.call(compare_fn, args)
+}
+
 methyl_ct_method_correlation <- function(fractions_by_method) {
   methods <- names(fractions_by_method)
   n <- length(methods)
@@ -1438,18 +1452,56 @@ mod_methyl_celltype_server <- function(id, dataset, results = NULL) {
     register_has_run_gate_local("ct_cmpmethods_result_gate", cmpm_has_run, "ct_cmpmethods_result_ui",
                                  "Not run yet - pick methods and click \"Compare Methods\" above.")
 
-    cmpm_result <- eventReactive(input$ct_run_cmpmethods_btn, {
-      r <- decon_result()
-      validate(need(!is.null(r), "Run Cell-Type Deconvolution first."))
-      validate(need(length(input$ct_cmpmethods_pick) >= 2, "Pick at least 2 methods to compare."))
-      cmp <- methyl_ct_compare_methods(r$working_mat, r$ref_used, methods = input$ct_cmpmethods_pick,
-                                        maxit = input$ct_adv_maxit %||% 50,
-                                        nu.v = c(input$ct_adv_nu1 %||% 0.25, input$ct_adv_nu2 %||% 0.5, input$ct_adv_nu3 %||% 0.75),
-                                        constraint = input$ct_adv_constraint %||% "inequality")
+    ## Compare Methods re-runs EpiDISH up to three times over the whole cohort (RPC and CBS fit
+    ## a model per sample). Inside the Shiny process that froze the site for every visitor and
+    ## took the Space down (B-016), so it runs in a separate R process. The has-run flag is set
+    ## on click, not on success, so a failure now shows its reason instead of "Not run yet".
+    cmpm_state <- reactiveVal(NULL)
+    cmpm_job <- reactiveVal(NULL)
+
+    observeEvent(input$ct_run_cmpmethods_btn, {
+      cmpm_has_run(TRUE)
+      if (!is.null(cmpm_job())) return()
+      r <- tryCatch(decon_result(), error = function(e) NULL)
+      if (is.null(r)) { cmpm_state(list(ok = FALSE, reason = "Run Cell-Type Deconvolution first.")); return() }
+      if (length(input$ct_cmpmethods_pick) < 2) { cmpm_state(list(ok = FALSE, reason = "Pick at least 2 methods to compare.")); return() }
+      args <- methyl_ct_compare_args(
+        r$working_mat, r$ref_used, methods = input$ct_cmpmethods_pick,
+        maxit = input$ct_adv_maxit %||% 50,
+        nu.v = c(input$ct_adv_nu1 %||% 0.25, input$ct_adv_nu2 %||% 0.5, input$ct_adv_nu3 %||% 0.75),
+        constraint = input$ct_adv_constraint %||% "inequality"
+      )
+      cmpm_state(NULL)
+      if (arthomix_bg_available()) {
+        cmpm_job(arthomix_bg_job_start(methyl_ct_compare_bg_worker,
+                                       args = list(args = args, run_fn = methyl_ct_run_epidish, compare_fn = methyl_ct_compare_methods),
+                                       timeout_s = 600))
+      } else {
+        cmpm_state(do.call(methyl_ct_compare_methods, args))
+      }
+    })
+
+    observe({
+      job <- cmpm_job()
+      req(job)
+      st <- arthomix_bg_job_poll(job)
+      if (identical(st$state, "running")) { invalidateLater(1000); return() }
+      cmpm_job(NULL)
+      cmpm_state(switch(st$state,
+        done = st$value,
+        timeout = list(ok = FALSE, reason = "Method comparison was stopped after 10 minutes. Compare fewer methods, or filter the matrix to fewer samples first."),
+        list(ok = FALSE, reason = paste("Method comparison failed:", conditionMessage(st$value)))
+      ))
+    })
+    session$onSessionEnded(function() arthomix_bg_job_kill(isolate(cmpm_job())))
+
+    cmpm_result <- reactive({
+      validate(need(is.null(cmpm_job()), "Comparing methods in the background - results appear here when done. The rest of the app stays usable meanwhile."))
+      cmp <- cmpm_state()
+      req(cmp)
       validate(need(isTRUE(cmp$ok), cmp$reason %||% "Method comparison failed."))
       cmp
     })
-    observeEvent(cmpm_result(), { cmpm_has_run(TRUE) })
 
     output$ct_cmpmethods_result_ui <- renderUI({
       cmp <- cmpm_result()

@@ -312,7 +312,7 @@ mod_overview_server <- function(id, dataset, results = NULL) {
         n_flagged = sum(qc$flag_signal | qc$flag_detected | qc$flag_cor),
         mad_k = input$mad_k %||% NA_real_
       )
-    }, ignoreInit = TRUE)
+    })
 
     output$qc_summary_ui <- renderUI({
       if (!isTruthy(input$run_qc_btn) || input$run_qc_btn == 0) {

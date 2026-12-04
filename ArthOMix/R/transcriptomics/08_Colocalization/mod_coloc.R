@@ -231,7 +231,7 @@ mod_coloc_server <- function(id, dataset, results) {
 
     coloc_result <- eventReactive(input$run_btn, {
       if (identical(input$data_source, "upload")) coloc_result_uploaded() else coloc_result_project()
-    }, ignoreInit = TRUE)
+    })
 
     coloc_has_run <- reactiveVal(FALSE)
     observeEvent(input$run_btn, coloc_has_run(TRUE), ignoreInit = TRUE)

@@ -1092,7 +1092,7 @@ mod_wgcna_server <- function(id, dataset, results) {
       rownames(p_mat) <- sub("^ME", "", rownames(p_mat))
       rownames(q_mat) <- sub("^ME", "", rownames(q_mat))
       list(cor = cor_mat, p = p_mat, q = q_mat)
-    }, ignoreInit = TRUE)
+    })
 
     wgcna_traits_has_run <- reactiveVal(FALSE)
     observeEvent(input$run_traits_btn, wgcna_traits_has_run(TRUE), ignoreInit = TRUE)
@@ -1162,6 +1162,14 @@ mod_wgcna_server <- function(id, dataset, results) {
           uiOutput(ns("trait_level_filters_ui")),
           actionButton(ns("run_traits_btn"), "Compute module-trait correlations", icon = icon("play"), class = "btn-primary btn-sm")
         ),
+        uiOutput(ns("step4_results_ui"))
+      )
+    })
+
+    ## Controls above are rendered once; only this part changes when a run completes. Redrawing
+    ## the whole step on the first click rebuilt the button and trait pickers mid-click (B-002).
+    output$step4_results_ui <- renderUI({
+      tagList(
         if (!wgcna_traits_has_run()) {
           div(class = "empty-note", icon("circle-info"),
               "Not run yet. Pick traits above, then click \"Compute module-trait correlations\".")
@@ -1250,7 +1258,7 @@ mod_wgcna_server <- function(id, dataset, results) {
       }
       df$abs_kME <- abs(df$kME); df$abs_GS <- abs(df$GS)
       df
-    }, ignoreInit = TRUE)
+    })
 
     wgcna_hubs_has_run <- reactiveVal(FALSE)
     observeEvent(input$run_hubs_btn, wgcna_hubs_has_run(TRUE), ignoreInit = TRUE)
@@ -1464,6 +1472,14 @@ mod_wgcna_server <- function(id, dataset, results) {
           ),
           actionButton(ns("run_hubs_btn"), "Compute hub genes", icon = icon("play"), class = "btn-primary btn-sm")
         ),
+        uiOutput(ns("step5_results_ui"))
+      )
+    })
+
+    ## Same split as step 4: redrawing the whole step on the first click rebuilt the button,
+    ## pickers and kME/GS sliders (resetting the sliders to their defaults) (B-002).
+    output$step5_results_ui <- renderUI({
+      tagList(
         if (!wgcna_hubs_has_run()) {
           div(class = "empty-note", icon("circle-info"),
               "Not run yet. Pick a module and trait above, then click \"Compute hub genes\".")

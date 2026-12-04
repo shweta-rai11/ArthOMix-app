@@ -41,6 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     python3-pip \
     python3-venv \
+    libpython3-dev \
     && rm -rf /var/lib/apt/lists/*
 
 ## MOFA2 runs its factor model through the Python package mofapy2 (the app calls
@@ -48,6 +49,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ## RETICULATE_PYTHON).
 RUN pip3 install --no-cache-dir --break-system-packages "mofapy2==0.7.5" || pip3 install --no-cache-dir "mofapy2==0.7.5"
 ENV RETICULATE_PYTHON=/usr/bin/python3
+## reticulate loads Python through its shared library (libpython3.x.so); the python3
+## package alone does not install it, so MOFA failed on the server (B-022). libpython3-dev
+## above provides it.
+
+## One BLAS/OpenMP thread per R process. The app already runs several R processes
+## (main + future workers + callr jobs); letting each one spawn a thread per host core
+## oversubscribes the 2-vCPU Space and stalls the main process that serves every visitor.
+ENV OPENBLAS_NUM_THREADS=1 \
+    OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1
 
 ## Packages go into the system site-library (readable by any runtime UID).
 ## Disable the renv cache: it would symlink into /root/.cache, which an
@@ -73,4 +84,9 @@ RUN R -e "options(renv.install.timeout = 9000L); renv::restore(lockfile = 'renv.
 RUN R -e "options(renv.install.timeout = 9000L); ok <- tryCatch({renv::restore(lockfile = 'renv.lock', library = .Library.site[1], prompt = FALSE, packages = 'MCPcounter'); TRUE}, error = function(e) {message('restore failed: ', conditionMessage(e)); FALSE}); if (!ok || !('MCPcounter' %in% rownames(installed.packages()))) renv::install('ebecht/MCPcounter/Source@b6eac73e91c246fcff0bb1a5c68a816cd588fc48', library = .Library.site[1], prompt = FALSE)"
 
 ## Fail the build early, with a readable message, if a core package is missing.
-RUN R -e "need <- c('shiny','mixOmics','WGCNA','MOFA2','SNFtool','limma','minfi','missMethyl','DMRcate','ChAMP','MCPcounter'); miss <- setdiff(need, rownames(installed.packages())); if (length(miss)) stop('missing packages: ', paste(miss, collapse=', '))"
+## kernlab is what caret's svmLinear/svmRadial/svmPoly call (Methylomics SVM, B-013).
+RUN R -e "need <- c('shiny','mixOmics','WGCNA','MOFA2','SNFtool','limma','minfi','missMethyl','DMRcate','ChAMP','MCPcounter','kernlab'); miss <- setdiff(need, rownames(installed.packages())); if (length(miss)) stop('missing packages: ', paste(miss, collapse=', '))"
+
+## MOFA needs reticulate to load the interpreter and import mofapy2; check it here so a
+## broken Python setup fails the build instead of the Train button on the server (B-022).
+RUN R -e "reticulate::use_python(Sys.getenv('RETICULATE_PYTHON'), required = TRUE); if (!reticulate::py_module_available('mofapy2')) stop('mofapy2 cannot be imported through reticulate: ', paste(capture.output(print(reticulate::py_config())), collapse = '\\n'))"

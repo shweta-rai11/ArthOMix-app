@@ -909,8 +909,14 @@ mod_methyl_wgcna_server <- function(id, dataset, results = NULL) {
     })
 
     output$enrich_result_ui <- renderUI({
-      res <- tryCatch(mx_wgcna_enrichment(), error = function(e) NULL)
-      if (is.null(res)) return(NULL)
+      ## Show why enrichment did not run (e.g. no significant module). Swallowing every error
+      ## here left the panel blank after a click. Silent req() errors (no click yet) have no message.
+      res <- tryCatch(mx_wgcna_enrichment(), error = function(e) e)
+      if (inherits(res, "error")) {
+        msg <- conditionMessage(res)
+        if (!nzchar(msg)) return(NULL)
+        return(p(class = "empty-note", icon("triangle-exclamation"), msg))
+      }
       tagList(
         p(class = "empty-note", icon("check"), sprintf("Tested against the %s biomarker panel (%d CpGs).", res$panel_sex, res$n_panel)),
         DT::dataTableOutput(ns("enrich_table")),

@@ -55,6 +55,27 @@ deconv_gene_id_overlap_pct <- function(gene_ids) {
   round(100 * mean(gene_ids %in% known_symbols), 1)
 }
 
+## CIBERSORT (LM22 via IOBR). For array data CIBERSORT quantile-normalises the mixture,
+## which IOBR does with preprocessCore::normalize.quantiles(); that C code starts pthreads
+## and fails inside containers ("pthread_create() ... return code 22"), so the live server
+## could never run this module (B-003). limma's quantile normalisation gives the same values
+## in plain R, so normalise here and tell IOBR not to (arrays = FALSE).
+deconv_run_cibersort <- function(lin_expr, quantile_normalise, perm) {
+  lin_expr <- as.matrix(lin_expr)
+  if (isTRUE(quantile_normalise)) {
+    qn <- limma::normalizeBetweenArrays(lin_expr, method = "quantile")
+    dimnames(qn) <- dimnames(lin_expr)
+    lin_expr <- qn
+  }
+  set.seed(ARTHOMIX_TX_ML_SEED)
+  cib_raw <- suppressMessages(arthomix_quiet(
+    IOBR::deconvo_tme(eset = lin_expr, method = "cibersort", arrays = FALSE, perm = perm)
+  ))
+  cib_raw <- as.data.frame(cib_raw)
+  colnames(cib_raw)[colnames(cib_raw) == "ID"] <- "sample"
+  cib_raw
+}
+
 mod_deconvolution_server <- function(id, dataset, results = NULL) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
@@ -160,39 +181,41 @@ mod_deconvolution_server <- function(id, dataset, results = NULL) {
       perm <- arthomix_quiet(as.integer(input$cib_perm %||% 100))
       if (is.na(perm) || perm < 0) perm <- 100
 
-      set.seed(ARTHOMIX_TX_ML_SEED)
-      cib_raw <- tryCatch(
-        suppressMessages(arthomix_quiet(
-          IOBR::deconvo_tme(eset = lin_expr, method = "cibersort", arrays = !is_counts, perm = perm)
-        )),
-        error = function(e) validate(need(FALSE, paste("CIBERSORT could not run on this expression matrix:", conditionMessage(e))))
-      )
-      cib_raw <- as.data.frame(cib_raw)
-      colnames(cib_raw)[colnames(cib_raw) == "ID"] <- "sample"
-      cib_frac <- cib_frac_cols(cib_raw)
-      validate(need(length(cib_frac) > 0, "CIBERSORT returned no LM22 fraction columns for this expression matrix."))
-      cib_df <- cib_raw[, c("sample", cib_frac), drop = FALSE]
-      colnames(cib_df)[colnames(cib_df) != "sample"] <- clean_cib_name(cib_frac)
-      cib_cell_cols <- setdiff(colnames(cib_df), "sample")
-      cib_table <- merge(meta_sub, cib_df, by = "sample")
+      ## The two methods are independent: a CIBERSORT failure must not hide MCP-counter (B-003).
+      cib_run <- tryCatch({
+        cib_raw <- deconv_run_cibersort(lin_expr, quantile_normalise = !is_counts, perm = perm)
+        cib_frac <- cib_frac_cols(cib_raw)
+        if (length(cib_frac) == 0) stop("CIBERSORT returned no LM22 fraction columns for this expression matrix.")
+        cib_df <- cib_raw[, c("sample", cib_frac), drop = FALSE]
+        colnames(cib_df)[colnames(cib_df) != "sample"] <- clean_cib_name(cib_frac)
+        list(table = merge(meta_sub, cib_df, by = "sample"), cell_cols = setdiff(colnames(cib_df), "sample"))
+      }, error = function(e) conditionMessage(e))
 
-      mcp_input <- if (is_counts) log2(as.matrix(expr) + 1) else as.matrix(expr)
-      mcp_est <- tryCatch(
-        MCPcounter::MCPcounter.estimate(as.data.frame(mcp_input), featuresType = "HUGO_symbols"),
-        error = function(e) validate(need(FALSE, paste("MCP-counter could not run on this expression matrix:", conditionMessage(e))))
-      )
-      mcp_df <- as.data.frame(t(mcp_est))
-      mcp_cell_cols <- colnames(mcp_df)
-      mcp_df$sample <- rownames(mcp_df)
-      mcp_table <- merge(meta_sub, mcp_df, by = "sample")
+      mcp_run <- tryCatch({
+        mcp_input <- if (is_counts) log2(as.matrix(expr) + 1) else as.matrix(expr)
+        mcp_est <- MCPcounter::MCPcounter.estimate(as.data.frame(mcp_input), featuresType = "HUGO_symbols")
+        mcp_df <- as.data.frame(t(mcp_est))
+        mcp_cell_cols <- colnames(mcp_df)
+        mcp_df$sample <- rownames(mcp_df)
+        list(table = merge(meta_sub, mcp_df, by = "sample"), cell_cols = mcp_cell_cols)
+      }, error = function(e) conditionMessage(e))
+
+      cib_ok <- is.list(cib_run)
+      mcp_ok <- is.list(mcp_run)
+      validate(need(cib_ok || mcp_ok, paste0(
+        "Neither method could run on this expression matrix. CIBERSORT: ", cib_run,
+        " MCP-counter: ", mcp_run
+      )))
 
       list(
         group_col = group_col,
-        cib = list(table = cib_table, cell_cols = cib_cell_cols),
-        mcp = list(table = mcp_table, cell_cols = mcp_cell_cols),
+        cib = if (cib_ok) cib_run else NULL,
+        cib_error = if (cib_ok) NULL else cib_run,
+        mcp = if (mcp_ok) mcp_run else NULL,
+        mcp_error = if (mcp_ok) NULL else mcp_run,
         id_overlap_pct = id_overlap_pct
       )
-    }, ignoreInit = TRUE)
+    })
 
     output$id_overlap_warning_ui <- renderUI({
       if (!deconv_has_run()) return(NULL)
@@ -255,12 +278,25 @@ mod_deconvolution_server <- function(id, dataset, results = NULL) {
       list(table = stats_df, test_label = test_label, group_col = group_col)
     }
 
+    cib_result <- reactive({
+      res <- result()
+      validate(need(!is.null(res$cib), paste("CIBERSORT could not run on this expression matrix:", res$cib_error)))
+      res$cib
+    })
+    mcp_result <- reactive({
+      res <- result()
+      validate(need(!is.null(res$mcp), paste("MCP-counter could not run on this expression matrix:", res$mcp_error)))
+      res$mcp
+    })
+
     cib_stats <- reactive({
       res <- result()
+      req(cib_result())
       compute_group_stats(res$cib$table, res$cib$cell_cols, res$group_col, input$test_method %||% "auto")
     })
     mcp_stats <- reactive({
       res <- result()
+      req(mcp_result())
       compute_group_stats(res$mcp$table, res$mcp$cell_cols, res$group_col, input$test_method %||% "auto")
     })
 
@@ -295,13 +331,14 @@ mod_deconvolution_server <- function(id, dataset, results = NULL) {
       if (is.null(results)) return(invisible(NULL))
       cgs <- tryCatch(cib_stats(), error = arthomix_null_on_error)
       mgs <- tryCatch(mcp_stats(), error = arthomix_null_on_error)
-      req(cgs)
+      req(!is.null(cgs) || !is.null(mgs))
+      gs_any <- if (!is.null(cgs)) cgs else mgs
       results$deconvolution <- list(
-        compared_across = cgs$group_col,
-        cibersort_test = cgs$test_label,
-        cibersort_n_cell_types = nrow(cgs$table),
-        cibersort_n_significant = sum(cgs$table$significant, na.rm = TRUE),
-        cibersort_significant_cell_types = cgs$table$cell_type[cgs$table$significant],
+        compared_across = gs_any$group_col,
+        cibersort_test = gs_any$test_label,
+        cibersort_n_cell_types = if (!is.null(cgs)) nrow(cgs$table) else NA_integer_,
+        cibersort_n_significant = if (!is.null(cgs)) sum(cgs$table$significant, na.rm = TRUE) else NA_integer_,
+        cibersort_significant_cell_types = if (!is.null(cgs)) cgs$table$cell_type[cgs$table$significant] else character(0),
         mcpcounter_n_significant = if (!is.null(mgs)) sum(mgs$table$significant, na.rm = TRUE) else NA_integer_,
         mcpcounter_significant_cell_types = if (!is.null(mgs)) mgs$table$cell_type[mgs$table$significant] else character(0)
       )
@@ -310,10 +347,10 @@ mod_deconvolution_server <- function(id, dataset, results = NULL) {
         module = "mod_deconvolution",
         checksum_input = list(cib = if (!is.null(res)) res$cib$table else NULL, mcp = if (!is.null(res)) res$mcp$table else NULL),
         params = list(
-          compared_across = cgs$group_col, test = cgs$test_label, cibersort_permutations = input$cib_perm %||% 100,
+          compared_across = gs_any$group_col, test = gs_any$test_label, cibersort_permutations = input$cib_perm %||% 100,
           sample_filter = if (!is.null(input$filter_col) && !identical(input$filter_col, "(no filter)")) sprintf("%s in {%s}", input$filter_col, paste(input$filter_vals, collapse = ", ")) else "none",
           signature = "CIBERSORT LM22 (via IOBR) + MCP-counter", multiple_testing = "BH across cell types",
-          n_samples = if (!is.null(res)) nrow(res$cib$table) else NA_integer_,
+          n_samples = if (!is.null(res)) nrow((res$cib %||% res$mcp)$table) else NA_integer_,
           gene_symbol_overlap_pct = if (!is.null(res)) res$id_overlap_pct else NA_real_
         ),
         seed = ARTHOMIX_TX_ML_SEED, packages = c("IOBR", "MCPcounter")
@@ -322,15 +359,16 @@ mod_deconvolution_server <- function(id, dataset, results = NULL) {
 
     output$cell_table <- DT::renderDataTable({
       if (!deconv_has_run()) return(NULL)
-      DT::datatable(result()$cib$table, rownames = FALSE, filter = "top",
+      DT::datatable(cib_result()$table, rownames = FALSE, filter = "top",
                      options = list(pageLength = 12, scrollX = TRUE), class = "stripe hover compact")
     })
 
     output$cell_plot <- renderPlot({
       if (!deconv_has_run()) return(NULL)
       res <- result()
+      cib <- cib_result()
       gs <- tryCatch(cib_stats(), error = arthomix_null_on_error)
-      render_group_boxplot(res$cib$table, res$cib$cell_cols, res$group_col, gs, "CIBERSORT fraction")
+      render_group_boxplot(cib$table, cib$cell_cols, res$group_col, gs, "CIBERSORT fraction")
     })
 
     output$stats_table <- DT::renderDataTable({
@@ -351,7 +389,7 @@ mod_deconvolution_server <- function(id, dataset, results = NULL) {
 
     output$download_cell <- downloadHandler(
       filename = function() "immune_deconvolution_cibersort.csv",
-      content = function(file) write.csv(result()$cib$table, file, row.names = FALSE)
+      content = function(file) write.csv(cib_result()$table, file, row.names = FALSE)
     )
 
     output$download_stats <- downloadHandler(
@@ -361,15 +399,16 @@ mod_deconvolution_server <- function(id, dataset, results = NULL) {
 
     output$mcp_table <- DT::renderDataTable({
       if (!deconv_has_run()) return(NULL)
-      DT::datatable(result()$mcp$table, rownames = FALSE, filter = "top",
+      DT::datatable(mcp_result()$table, rownames = FALSE, filter = "top",
                      options = list(pageLength = 12, scrollX = TRUE), class = "stripe hover compact")
     })
 
     output$mcp_plot <- renderPlot({
       if (!deconv_has_run()) return(NULL)
       res <- result()
+      mcp <- mcp_result()
       gs <- tryCatch(mcp_stats(), error = arthomix_null_on_error)
-      render_group_boxplot(res$mcp$table, res$mcp$cell_cols, res$group_col, gs, "MCP-counter score")
+      render_group_boxplot(mcp$table, mcp$cell_cols, res$group_col, gs, "MCP-counter score")
     })
 
     output$mcp_stats_table <- DT::renderDataTable({
@@ -390,7 +429,7 @@ mod_deconvolution_server <- function(id, dataset, results = NULL) {
 
     output$download_mcp <- downloadHandler(
       filename = function() "immune_deconvolution_mcpcounter.csv",
-      content = function(file) write.csv(result()$mcp$table, file, row.names = FALSE)
+      content = function(file) write.csv(mcp_result()$table, file, row.names = FALSE)
     )
 
     output$download_mcp_stats <- downloadHandler(
