@@ -953,9 +953,11 @@ mod_crosstissue_server <- function(id, dataset, results) {
       observeEvent(input[[bid]], { male_run_trigger(isolate(male_run_trigger()) + 1) }, ignoreInit = TRUE)
     })
 
-    ct_result_pooled <- eventReactive(pooled_run_trigger(), ct_build_sex("pooled"), ignoreInit = TRUE)
-    ct_result_female <- eventReactive(female_run_trigger(), ct_build_sex("female"), ignoreInit = TRUE)
-    ct_result_male <- eventReactive(male_run_trigger(), ct_build_sex("male"), ignoreInit = TRUE)
+    ## Counters start at 0 (never NULL), so wait for a real click instead of using ignoreInit,
+    ## which discarded the first click whenever nothing had read the result before it (B-002).
+    ct_result_pooled <- eventReactive(pooled_run_trigger(), { req(pooled_run_trigger() > 0); ct_build_sex("pooled") })
+    ct_result_female <- eventReactive(female_run_trigger(), { req(female_run_trigger() > 0); ct_build_sex("female") })
+    ct_result_male <- eventReactive(male_run_trigger(), { req(male_run_trigger() > 0); ct_build_sex("male") })
 
     ct_has_run <- reactiveVal(FALSE)
     observeEvent(pooled_run_trigger(), ct_has_run(TRUE), ignoreInit = TRUE)

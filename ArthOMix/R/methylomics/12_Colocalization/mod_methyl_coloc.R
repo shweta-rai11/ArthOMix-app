@@ -1027,14 +1027,14 @@ mod_methyl_coloc_server <- function(id, dataset, results = NULL) {
           width = NULL, title = "Export results", status = "primary", solidHeader = FALSE,
           p(class = "submodule-desc", "Every download below reflects the most recent Run Colocalisation result."),
           fluidRow(
-            column(4, downloadButton(ns("dl_hypotheses"), "Hypothesis probabilities (CSV)", class = "btn-sm", style = "width:100%; margin-bottom:8px;")),
+            column(4, downloadButton(ns("dl_hypotheses_export"), "Hypothesis probabilities (CSV)", class = "btn-sm", style = "width:100%; margin-bottom:8px;")),
             column(4, downloadButton(ns("dl_validation"), "Validation/harmonisation summary (CSV)", class = "btn-sm", style = "width:100%; margin-bottom:8px;")),
             column(4, downloadButton(ns("dl_params"), "Analysis parameters (CSV)", class = "btn-sm", style = "width:100%; margin-bottom:8px;"))
           ),
           if (identical(rs$mode, "upload")) fluidRow(
-            column(4, downloadButton(ns("dl_snp"), "SNP-level results (CSV)", class = "btn-sm", style = "width:100%; margin-bottom:8px;")),
+            column(4, downloadButton(ns("dl_snp_export"), "SNP-level results (CSV)", class = "btn-sm", style = "width:100%; margin-bottom:8px;")),
             column(4, downloadButton(ns("dl_shared"), "Shared/high-posterior variants (CSV)", class = "btn-sm", style = "width:100%; margin-bottom:8px;")),
-            column(4, downloadButton(ns("dl_sensitivity"), "Sensitivity-analysis results (CSV)", class = "btn-sm", style = "width:100%; margin-bottom:8px;"))
+            column(4, downloadButton(ns("dl_sensitivity_export"), "Sensitivity-analysis results (CSV)", class = "btn-sm", style = "width:100%; margin-bottom:8px;"))
           ),
           if (identical(rs$mode, "upload") && stage_flags$plot) tagList(
             selectInput(ns("plot_format"), "Plot format", choices = c(PNG = "png", PDF = "pdf", SVG = "svg"), selected = "png", width = "160px"),
@@ -1049,7 +1049,10 @@ mod_methyl_coloc_server <- function(id, dataset, results = NULL) {
     })
     outputOptions(output, "export_tab_body", suspendWhenHidden = FALSE)
 
-    output$dl_hypotheses <- downloadHandler(
+    ## The Results/Sensitivity tabs and the Export tab each show these three downloads. They used
+    ## to share output IDs, and a duplicated output ID stops the download from binding (it did
+    ## nothing on the live site), so the Export-tab copies use *_export IDs with the same handler.
+    dl_hypotheses_handler <- downloadHandler(
       filename = function() "coloc_hypothesis_probabilities.csv",
       content = function(file) {
         rs <- run_state()
@@ -1063,10 +1066,14 @@ mod_methyl_coloc_server <- function(id, dataset, results = NULL) {
         write.csv(df, file, row.names = FALSE)
       }
     )
-    output$dl_snp <- downloadHandler(
+    output$dl_hypotheses <- dl_hypotheses_handler
+    output$dl_hypotheses_export <- dl_hypotheses_handler
+    dl_snp_handler <- downloadHandler(
       filename = function() sprintf("coloc_snp_results_%s.csv", (run_state())$cpg %||% "result"),
       content = function(file) write.csv((run_state())$snp_df, file, row.names = FALSE)
     )
+    output$dl_snp <- dl_snp_handler
+    output$dl_snp_export <- dl_snp_handler
     output$dl_shared <- downloadHandler(
       filename = function() sprintf("coloc_shared_variants_%s.csv", (run_state())$cpg %||% "result"),
       content = function(file) {
@@ -1074,7 +1081,7 @@ mod_methyl_coloc_server <- function(id, dataset, results = NULL) {
         write.csv(df, file, row.names = FALSE)
       }
     )
-    output$dl_sensitivity <- downloadHandler(
+    dl_sensitivity_handler <- downloadHandler(
       filename = function() "coloc_sensitivity_analysis.csv",
       content = function(file) {
         st <- sensitivity_state()
@@ -1082,6 +1089,8 @@ mod_methyl_coloc_server <- function(id, dataset, results = NULL) {
         write.csv(df, file, row.names = FALSE)
       }
     )
+    output$dl_sensitivity <- dl_sensitivity_handler
+    output$dl_sensitivity_export <- dl_sensitivity_handler
     output$dl_params <- downloadHandler(
       filename = function() "coloc_analysis_parameters.csv",
       content = function(file) {

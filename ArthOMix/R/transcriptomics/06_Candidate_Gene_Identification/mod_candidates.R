@@ -261,7 +261,7 @@ mod_candidates_server <- function(id, dataset, results) {
           n_bg = length(bg), n_deg = length(deg_genes), n_panel = if (!is.null(panel)) length(panel) else NA_integer_,
           p_value = p_value
         )
-      }, ignoreInit = TRUE)
+      })
     }
 
     female_result <- sex_candidates("female_deg_run", "female_run_btn")
