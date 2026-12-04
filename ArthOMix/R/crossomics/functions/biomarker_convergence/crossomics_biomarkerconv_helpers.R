@@ -126,7 +126,7 @@ CX_BC_THRESHOLD_TEXT <- paste0(
   "mQTL-MR: genes with more than one CpG instrument are first Bonferroni-corrected within-gene ",
   "(p_gene = min(1, min(p) x n_instruments_tested), to correct the minimum-p-value selection across up to dozens ",
   "of CpGs per gene); the resulting p-values are then BH-FDR-corrected across the full displayed gene set, FDR < 0.05. ",
-  "eQTL-MR: uses the table's own significance flag if present, else FDR < 0.05 if supplied, else panel membership."
+  "eQTL-MR: FDR < 0.05 wherever an FDR is supplied; the table's own significance flag is used only where the FDR is missing, else panel membership."
 )
 
 cx_bc_relabel <- function(df, params = CX_BC_DEFAULT_PARAMS) {
@@ -145,14 +145,15 @@ cx_bc_relabel <- function(df, params = CX_BC_DEFAULT_PARAMS) {
   } else out$mQTL_MR_pval
   out$mQTL_MR_significant <- !is.na(mqtl_stat) & mqtl_stat < p$mqtl_sig_cutoff
 
-  ## eQTL-MR: use the pipeline's own flag if present, else FDR threshold, else panel membership.
-  out$eQTL_MR_significant <- if ("eQTL_MR_significant" %in% colnames(df)) {
-    out$in_eQTL_MR_panel %in% TRUE & as.logical(df$eQTL_MR_significant) %in% TRUE
-  } else if ("eQTL_MR_FDR" %in% colnames(out) && any(!is.na(out$eQTL_MR_FDR))) {
-    out$in_eQTL_MR_panel %in% TRUE & !is.na(out$eQTL_MR_FDR) & out$eQTL_MR_FDR < p$eqtl_fdr
-  } else {
-    out$in_eQTL_MR_panel %in% TRUE
-  }
+  ## eQTL-MR (B-017): significance follows the displayed FDR (FDR < threshold) wherever an FDR is
+  ## available; the table's stored flag is used only for rows whose FDR is NA; with neither, panel membership.
+  in_panel <- out$in_eQTL_MR_panel %in% TRUE
+  fdr <- if ("eQTL_MR_FDR" %in% colnames(out)) suppressWarnings(as.numeric(out$eQTL_MR_FDR)) else rep(NA_real_, nrow(out))
+  has_flag <- "eQTL_MR_significant" %in% colnames(df)
+  fallback <- if (has_flag) as.logical(df$eQTL_MR_significant) %in% TRUE
+    else if (any(!is.na(fdr))) rep(FALSE, nrow(out))
+    else rep(TRUE, nrow(out))
+  out$eQTL_MR_significant <- in_panel & ifelse(is.na(fdr), fallback, fdr < p$eqtl_fdr)
 
   out$methylation_significant <- out$DMP_genomewide_significant %in% TRUE | out$DMR_significant %in% TRUE
   out$n_evidence_layers <- rowSums(cbind(out$eQTL_MR_significant %in% TRUE, out$DEG_significant %in% TRUE,
