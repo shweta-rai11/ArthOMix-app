@@ -24,10 +24,9 @@ in_child <- function(fn, args) {
            args = list(app_dir = app_dir, source_files = arthomix_multiomics_source_files(app_dir), fn = fn, args = args))
 }
 
-## Not compared with an inline run: mixOmics calls cor() without importing it, so in a process
-## that has WGCNA attached (the test process, via global.R) it gets WGCNA::cor, which differs
-## from stats::cor in the last digits and can flip a keepX tie. The background process, like
-## the future workers it replaces, has WGCNA not attached.
+## The app process (global.R sourced, WGCNA attached, global cor <- WGCNA::cor) and the
+## background process (multi-omics files only) must give the same numbers. An earlier mismatch
+## came from the unseeded inner tune.block.splsda, not from WGCNA: mixOmics imports stats::cor.
 test_that("DIABLO runs in a fresh background process: valid, finds the signal, reproducible", {
   skip_if_not_installed("mixOmics"); skip_if_not_installed("callr")
   cx <- bg_cohort()
@@ -43,6 +42,10 @@ test_that("DIABLO runs in a fresh background process: valid, finds the signal, r
   expect_true(all(c("g1", "cg1") %in% sel$feature))   # planted signal features
   expect_equal(mi_diablo_performance_summary(child2), mi_diablo_performance_summary(child1))
   expect_equal(mi_diablo_selected_features_df(child2$fit), sel)
+  inline <- run(cx$layers, cx$y, cx$ids, p)
+  expect_identical(mi_diablo_performance_summary(inline)$ber, mi_diablo_performance_summary(child1)$ber)
+  expect_identical(mi_diablo_performance_summary(inline)$auc, mi_diablo_performance_summary(child1)$auc)
+  expect_identical(mi_diablo_selected_features_df(inline$fit), sel)
 })
 
 test_that("SNF and SNF clustering with stability give the same result in a background process", {
