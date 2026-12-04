@@ -124,15 +124,22 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
           omics_type = stats::setNames(
             vapply(names(multi_dataset$layers), function(nm) multi_dataset$layer_meta[[nm]]$omics_type %||% "other", character(1)),
             names(multi_dataset$layers)
-          )
+          ),
+          preselected = mi_is_preselected(multi_dataset), preselection_note = multi_dataset$preselection_note, cell_key = multi_dataset$preselected_cell
         )
       }
+    })
+    ## B-019: NULL on outcome-blind data; otherwise the warning + stored nested result for the cell
+    mb_presel <- reactive({
+      d <- mb_dataset()
+      if (!isTRUE(d$ok)) return(NULL)
+      mi_preselection_info(d)
     })
 
     output$source_note <- renderUI({
       d <- mb_dataset()
       if (!isTRUE(d$ok)) return(mi_warn(d$error))
-      tagList(mi_ok(d$provenance),
+      tagList(mi_ok(d$provenance), mi_preselection_warning_ui(mb_presel()),
               if (!identical(input$data_source, "preloaded")) multi_harmonisation_note(multi_results, n_here = tryCatch(mb_val_raw()$n_shared, error = function(e) NULL)))
     })
 
@@ -367,7 +374,8 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
         outcome <- mb_outcome_full()
         mb_state$error <- NULL; mb_state$result <- NULL; mb_state$submitted <- TRUE
         mb_state$outcome_used <- outcome; mb_state$layers_used <- layers; mb_state$dataset_label <- mb_dataset()$label
-        mb_state$preselected_input <- identical(input$data_source, "preloaded") || identical(multi_dataset$source %||% "", "preloaded")
+        mb_state$preselection <- mb_presel()
+        mb_state$preselected_input <- !is.null(mb_state$preselection) || identical(input$data_source, "preloaded") || identical(multi_dataset$source %||% "", "preloaded")
         p <- mb_params(); ids <- v$shared_ids; seed <- input$seed %||% 1
         session$onFlushed(function() mb_task$invoke(layers, outcome, ids, p, seed), once = TRUE)
       })
@@ -386,7 +394,8 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
         v <- req(mb_val()); layers <- req(mb_final_layers())
         outcome <- mb_outcome_full()
         mb_state$outcome_used <- outcome; mb_state$layers_used <- layers; mb_state$dataset_label <- mb_dataset()$label
-        mb_state$preselected_input <- identical(input$data_source, "preloaded") || identical(multi_dataset$source %||% "", "preloaded")
+        mb_state$preselection <- mb_presel()
+        mb_state$preselected_input <- !is.null(mb_state$preselection) || identical(input$data_source, "preloaded") || identical(multi_dataset$source %||% "", "preloaded")
         res <- mb_run_analysis(layers, outcome, v$shared_ids, mb_params(), input$seed %||% 1)
         mb_state$error <- if (!isTRUE(res$ok)) res$error else NULL
         if (isTRUE(res$ok)) mb_state$result <- res
@@ -419,6 +428,12 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
     }
 
     sig_df <- reactive({ req(mb_state$result); mb_signature_table(mb_state$result$diablo) })
+    ## CV ROC for plotting, tagged so mb_roc_plot() labels it as optimistic on an outcome-selected panel
+    mb_cv_roc <- function() {
+      cv <- req(req(mb_state$result)$cv_roc)
+      cv$preselected <- !is.null(mb_state$preselection)
+      cv
+    }
 
     output$signature_ui <- renderUI(gate_ui(function(res) {
       sig <- sig_df()
@@ -444,6 +459,8 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
     output$performance_ui <- renderUI(gate_ui(function(res) {
       perf_sum <- mi_diablo_performance_summary(res$diablo)
       p <- res$diablo$params
+      presel <- mb_state$preselection
+      is_presel <- !is.null(presel)
       tagList(
         box(width = NULL, title = "Actual parameters used", status = "primary", solidHeader = FALSE,
             tags$ul(
@@ -454,19 +471,21 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
               tags$li(sprintf("Reported error rates and AUROC: %s", perf_sum$error_source %||% "-")),
               if (isTRUE(p$loo_downgraded)) tags$li(mi_warn("Leave-one-out was requested but this dataset is too large for it - M-fold CV was used instead."))
             )),
-        box(width = NULL, title = "Cross-validated performance (held-out folds only - never training performance)", status = "primary", solidHeader = FALSE,
+        box(width = NULL, title = mi_metric_label("Cross-validated performance (held-out folds only - never training performance)", is_presel, "Cross-validated performance"), status = "primary", solidHeader = FALSE,
+            mi_preselection_warning_ui(presel),
             if (is.null(perf_sum)) mi_warn("Performance could not be computed for this configuration.") else tagList(
               div(style = "display:flex; gap:10px; flex-wrap:wrap;",
                   mi_stat_card(sprintf("%.3f", perf_sum$ber), "Balanced error rate (BER)"),
                   mi_stat_card(sprintf("%.3f", perf_sum$overall_error), "Overall error rate")),
               multi_plot_or_empty(function() mi_diablo_error_bar_plot(perf_sum), ns("perf_error_plot"), height = "260px"),
               div(class = "table-toolbar", downloadButton(ns("dl_perf_error_png"), "Download plot (PNG)", class = "btn-sm")),
-              if (!is.null(perf_sum$auc)) tagList(h5("AUROC (pooled out-of-fold predictions, per-fold refits; DeLong 95% CI)"), DT::dataTableOutput(ns("perf_auc_table")))
+              if (!is.null(perf_sum$auc)) tagList(h5(mi_metric_label("AUROC (pooled out-of-fold predictions, per-fold refits; DeLong 95% CI)", is_presel, "AUROC (DeLong 95% CI)")), DT::dataTableOutput(ns("perf_auc_table")))
             )),
-        box(width = NULL, title = "Cross-validated ROC (pooled out-of-fold predictions)", status = "primary", solidHeader = FALSE,
+        box(width = NULL, title = mi_metric_label("Cross-validated ROC (pooled out-of-fold predictions)", is_presel, "Cross-validated ROC"), status = "primary", solidHeader = FALSE,
+            mi_preselection_warning_ui(presel),
             if (is.null(res$cv_roc)) mi_warn("Not available - ROC requires a binary outcome (this run has a different number of classes).")
             else tagList(
-              multi_plot_or_empty(function() mb_roc_plot(res$cv_roc), ns("perf_roc_plot"), height = "380px"),
+              multi_plot_or_empty(function() mb_roc_plot(mb_cv_roc()), ns("perf_roc_plot"), height = "380px"),
               div(class = "table-toolbar", downloadButton(ns("dl_perf_roc_png"), "Download plot (PNG)", class = "btn-sm"))
             )),
         box(width = NULL, title = "Sealed hold-out evaluation (samples never seen during selection, tuning or CV)", status = "primary", solidHeader = FALSE,
@@ -487,12 +506,13 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
     output$dl_performance <- downloadHandler(function() "biomarker_discovery_performance.csv", function(file) {
       res <- req(mb_state$result); perf_sum <- mi_diablo_performance_summary(res$diablo)
       df <- data.frame(metric = c("BER", "Overall error", names(perf_sum$per_class_error)), value = c(perf_sum$ber, perf_sum$overall_error, as.numeric(perf_sum$per_class_error)))
+      if (!is.null(mb_state$preselection)) df$preselected_panel <- TRUE
       utils::write.csv(df, file, row.names = FALSE)
     })
     output$perf_error_plot <- multi_render_plotly(function() { mi_diablo_error_bar_plot(mi_diablo_performance_summary(req(mb_state$result)$diablo)) })
     output$dl_perf_error_png <- multi_png_download(function() { mi_diablo_error_bar_plot(mi_diablo_performance_summary(req(mb_state$result)$diablo)) }, function() "biomarker_discovery_error_rate.png")
-    output$perf_roc_plot <- multi_render_plotly(function() { mb_roc_plot(req(req(mb_state$result)$cv_roc)) })
-    output$dl_perf_roc_png <- multi_png_download(function() { mb_roc_plot(req(req(mb_state$result)$cv_roc)) }, function() "biomarker_discovery_cv_roc.png")
+    output$perf_roc_plot <- multi_render_plotly(function() { mb_roc_plot(mb_cv_roc()) })
+    output$dl_perf_roc_png <- multi_png_download(function() { mb_roc_plot(mb_cv_roc()) }, function() "biomarker_discovery_cv_roc.png")
 
     output$stability_ui <- renderUI(gate_ui(function(res) {
       sig <- sig_df()
@@ -590,8 +610,9 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
         box(width = NULL, title = "Variance explained (within block)", status = "primary", solidHeader = FALSE,
             multi_plot_or_empty(function() multi_diablo_variance_plot(multi_diablo_variance_df(fit)), ns("plot_variance"), height = "300px"),
             div(class = "table-toolbar", downloadButton(ns("dl_plot_variance_png"), "Download plot (PNG)", class = "btn-sm"))),
-        if (!is.null(res$cv_roc)) box(width = NULL, title = "Cross-validated ROC", status = "primary", solidHeader = FALSE,
-            multi_plot_or_empty(function() mb_roc_plot(res$cv_roc), ns("plot_roc"), height = "380px"),
+        if (!is.null(res$cv_roc)) box(width = NULL, title = mi_metric_label("Cross-validated ROC", !is.null(mb_state$preselection)), status = "primary", solidHeader = FALSE,
+            mi_preselection_warning_ui(mb_state$preselection),
+            multi_plot_or_empty(function() mb_roc_plot(mb_cv_roc()), ns("plot_roc"), height = "380px"),
             div(class = "table-toolbar", downloadButton(ns("dl_plot_roc_png"), "Download plot (PNG)", class = "btn-sm"))),
         p(class = "submodule-desc", "Circos-style plot not implemented - see \"Selected cross-omics feature relationships\" on the Integration tab for the same data as a heatmap.")
       )
@@ -612,8 +633,8 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
     }, function() "biomarker_discovery_feature_sample_heatmap.png")
     output$plot_variance <- multi_render_plotly(function() { multi_diablo_variance_plot(multi_diablo_variance_df(req(mb_state$result)$diablo$fit)) })
     output$dl_plot_variance_png <- multi_png_download(function() { multi_diablo_variance_plot(multi_diablo_variance_df(req(mb_state$result)$diablo$fit)) }, function() "biomarker_discovery_variance_explained.png")
-    output$plot_roc <- multi_render_plotly(function() { mb_roc_plot(req(req(mb_state$result)$cv_roc)) })
-    output$dl_plot_roc_png <- multi_png_download(function() { mb_roc_plot(req(req(mb_state$result)$cv_roc)) }, function() "biomarker_discovery_cv_roc.png")
+    output$plot_roc <- multi_render_plotly(function() { mb_roc_plot(mb_cv_roc()) })
+    output$dl_plot_roc_png <- multi_png_download(function() { mb_roc_plot(mb_cv_roc()) }, function() "biomarker_discovery_cv_roc.png")
 
     output$repro_table <- DT::renderDataTable({
       res <- req(mb_state$result)
@@ -825,6 +846,7 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
         engine <- input$ss_engine %||% "diablo"
         p <- ss_params()
         ss_state$error <- NULL; ss_state$result <- NULL; ss_state$submitted <- TRUE
+        ss_state$preselection <- mb_presel()
         session$onFlushed(function() ss_task$invoke(expr, meth, meta, outcome_col, covariate_col, sex_mode, engine, p), once = TRUE)
       })
       observe({
@@ -840,6 +862,7 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
         sex_mode <- input$ss_sex_mode %||% "pooled"
         validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column in this dataset's metadata - switch Sex stratification to \"All (pooled)\"."))
         showNotification("Running Sex-Stratified analysis synchronously - the app will be briefly unresponsive.", type = "message", duration = 5)
+        ss_state$preselection <- mb_presel()
         res <- run_ss()
         ss_state$error <- if (!isTRUE(res$ok)) res$error else NULL
         if (isTRUE(res$ok)) ss_state$result <- res
@@ -884,8 +907,10 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
         if (is.null(f)) return(NULL); cbind(stratum = nm, f)
       }))
 
+      presel <- ss_state$preselection
       tagList(
-        box(width = NULL, title = "Performance by stratum (nested cross-validated AUROC)", status = "primary", solidHeader = FALSE,
+        box(width = NULL, title = mi_metric_label("Performance by stratum (nested cross-validated AUROC)", !is.null(presel), "Performance by stratum: AUROC"), status = "primary", solidHeader = FALSE,
+            mi_preselection_warning_ui(presel),
             div(style = "display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;",
                 lapply(seq_len(nrow(perf)), function(i) {
                   call_i <- if ("auroc_call" %in% colnames(perf)) perf$auroc_call[i] else multi_auroc_call(perf$auroc[i], perf$ci_lo[i], perf$ci_hi[i])
@@ -926,7 +951,11 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
     output$ss_perf_table <- DT::renderDataTable({
       DT::datatable(req(ss_state$result)$performance, rownames = FALSE, options = list(dom = "t"), class = "stripe hover compact")
     })
-    output$ss_dl_perf <- downloadHandler(function() "biomarker_sex_stratified_performance.csv", function(file) utils::write.csv(req(ss_state$result)$performance, file, row.names = FALSE))
+    output$ss_dl_perf <- downloadHandler(function() "biomarker_sex_stratified_performance.csv", function(file) {
+      perf <- req(ss_state$result)$performance
+      if (!is.null(ss_state$preselection)) perf$preselected_panel <- TRUE
+      utils::write.csv(perf, file, row.names = FALSE)
+    })
     output$ss_panel_table <- DT::renderDataTable({
       DT::datatable(req(ss_state$result)$panels, rownames = FALSE, options = list(pageLength = 15, scrollX = TRUE), class = "stripe hover compact")
     })
@@ -950,11 +979,11 @@ mod_multi_biomarker_server <- function(id, multi_dataset = NULL, multi_results =
 
     observe({
       if (is.null(multi_results) || is.null(mb_state$result)) return()
-      multi_results$biomarker <- list(df = sig_df(), cohort = mb_state$dataset_label)
+      multi_results$biomarker <- list(df = sig_df(), cohort = mb_state$dataset_label, preselected = !is.null(mb_state$preselection))
     })
     observe({
       if (is.null(multi_results)) return()
-      multi_results$biomarker_stratified <- if (!is.null(ss_state$result)) list(cohort = mb_state$dataset_label, result = ss_state$result) else NULL
+      multi_results$biomarker_stratified <- if (!is.null(ss_state$result)) list(cohort = mb_state$dataset_label, result = ss_state$result, preselected = !is.null(ss_state$preselection)) else NULL
     })
 
     ## ---- provenance records (session-wide Analysis records log) ----

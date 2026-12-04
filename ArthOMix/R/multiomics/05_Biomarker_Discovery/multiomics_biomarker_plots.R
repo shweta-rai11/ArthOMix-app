@@ -77,6 +77,8 @@ mb_roc_plot <- function(cv_roc) {
   df <- df[order(df$fpr, df$tpr), ]
   label <- if (is.null(cv_roc$folds) || is.na(cv_roc$folds)) sprintf("AUC = %.3f\nexternal cohort, n = %d", cv_roc$auc, cv_roc$n_used)
     else sprintf("AUC = %.3f\n%d-fold pooled out-of-fold, n = %d", cv_roc$auc, cv_roc$folds, cv_roc$n_used)
+  presel <- isTRUE(cv_roc$preselected)
+  if (presel) label <- paste0(label, "\n", MI_PRESELECTED_METRIC_SUFFIX)
   ggplot2::ggplot(df, ggplot2::aes(x = fpr, y = tpr)) +
     ggplot2::geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = ARTHOMIX_COLORS$ink_muted) +
     ggplot2::geom_line(color = ARTHOMIX_COLORS$blue, linewidth = 1.1) +
@@ -84,7 +86,8 @@ mb_roc_plot <- function(cv_roc) {
     ggplot2::coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
     ggplot2::labs(
       x = "1 - Specificity (false positive rate)", y = "Sensitivity (true positive rate)",
-      title = sprintf("Cross-validated ROC: %s vs. %s", cv_roc$pos_class, cv_roc$neg_class)
+      title = sprintf("Cross-validated ROC: %s vs. %s", cv_roc$pos_class, cv_roc$neg_class),
+      subtitle = if (presel) "In-sample: panel selected using all patients' response labels - not predictive accuracy" else NULL
     ) +
     theme_arthomix()
 }

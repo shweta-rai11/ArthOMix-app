@@ -37,7 +37,8 @@ sfc_active_dataset <- function(multi_dataset) {
     ok = TRUE, layers = multi_dataset$layers, sample_meta = multi_dataset$sample_meta,
     layer_meta = multi_dataset$layer_meta,
     label = sprintf("Active Multi-Omics Dataset (%s)", paste(names(multi_dataset$layers), collapse = " + ")),
-    provenance = sprintf("Active Multi-Omics Dataset from the Dataset Workspace tab (source: %s).", multi_dataset$source %||% "unknown")
+    provenance = sprintf("Active Multi-Omics Dataset from the Dataset Workspace tab (source: %s).", multi_dataset$source %||% "unknown"),
+    preselected = mi_is_preselected(multi_dataset), preselection_note = multi_dataset$preselection_note, cell_key = multi_dataset$preselected_cell
   )
 }
 
@@ -400,6 +401,7 @@ sfc_carried_dataset <- function(multi_results) {
   p <- h$result$params
   list(
     ok = TRUE, layers = h$layers, sample_meta = h$sample_meta, layer_meta = NULL, carried = h$result,
+    preselected = isTRUE(h$preselected), preselection_note = h$preselection_note, cell_key = h$cell_key,
     label = sprintf("Fused network carried from the Integration tab (%s)", h$dataset_label %||% "active dataset"),
     provenance = sprintf("Carried from Integration (run %s): %d matched samples, blocks %s; K = %d, alpha = %.2f, T = %d, standardised = %s. Not rebuilt here; only the partition and stress tests run on this tab.",
                          format(h$run_at %||% Sys.time(), "%d %b %Y %H:%M"), p$n_samples, paste(p$blocks, collapse = " + "), p$k, p$alpha, p$t, if (isTRUE(p$standardize)) "yes" else "no")

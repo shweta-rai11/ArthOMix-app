@@ -17,10 +17,78 @@ mi_preloaded_cell_dataset <- function(cell_key) {
     ok = TRUE, layers = layers, sample_meta = meta,
     outcome_col = if (!is.null(meta)) "outcome" else NULL,
     label = cell$label,
+    ## B-019: fit$X holds only the features sPLS-DA kept after seeing every patient's
+    ## outcome, so anything cross-validated on these matrices is in-sample.
+    preselected = TRUE, preselection_note = MI_PRESELECTION_NOTE, cell_key = cell_key,
     provenance = sprintf(
       "Preloaded RA anti-TNF cohort: %s (%s). This is a live re-fit of DIABLO/SNF, not the pipeline's saved result. See \"Patient Stratification\" for precomputed SNF clusters, or \"Biomarker Discovery\" for the stability/ROC DIABLO panel.",
       cell$label, paste(sprintf("%s: %d features", names(layers), vapply(layers, ncol, integer(1))), collapse = ", ")
     )
+  )
+}
+
+MI_PRESELECTION_NOTE <- paste(
+  "This preloaded panel was selected using all patients' response labels.",
+  "Cross-validated performance, single-omics comparison and cluster\u2013response association computed on it are in-sample and are NOT estimates of predictive accuracy.",
+  "See the nested, out-of-fold result below."
+)
+MI_PRESELECTED_METRIC_SUFFIX <- "on an outcome-selected panel (optimistic)"
+
+## TRUE when `x` (a dataset list from mi_preloaded_cell_dataset()/a module's dataset reactive, or the
+## shared multi_dataset reactiveValues) holds an outcome-selected preloaded panel. Uploaded/GEO data: FALSE.
+mi_is_preselected <- function(x) {
+  if (is.null(x)) return(FALSE)
+  isTRUE(tryCatch(x$preselected, error = function(e) FALSE))
+}
+
+## Metric label: `label` as-is on outcome-blind data, "<short> on an outcome-selected panel (optimistic)" otherwise.
+mi_metric_label <- function(label, preselected = FALSE, short = label) {
+  if (isTRUE(preselected)) sprintf("%s %s", short, MI_PRESELECTED_METRIC_SUFFIX) else label
+}
+
+## The pipeline's stored nested (out-of-fold) DIABLO result for one preloaded cell:
+## drug x sex cells -> Table 29 row (sex + drug); drug-pooled cells -> Table 34 row (sex).
+mi_nested_reference <- function(cell_key) {
+  cell <- if (is.null(cell_key)) NULL else multi_cell_by_key(cell_key)
+  if (is.null(cell)) return(NULL)
+  pooled <- is.na(cell$drug)
+  label <- if (pooled) "DIABLO performance - response (drug-pooled)" else "DIABLO performance - drug x sex (response)"
+  res <- tryCatch(multi_read_registry_table(label), error = function(e) list(ok = FALSE))
+  if (!isTRUE(res$ok) || !all(c("sex", "auroc", "ci_lo", "ci_hi") %in% colnames(res$df))) return(NULL)
+  df <- res$df
+  keep <- multi_norm_sex(df$sex) == cell$sex
+  if (!pooled) { if (!"drug" %in% colnames(df)) return(NULL); keep <- keep & df$drug == cell$drug }
+  df <- df[which(keep), , drop = FALSE]
+  if (nrow(df) != 1) return(NULL)
+  list(cell_key = cell_key, cell_label = cell$label, table = if (pooled) "Table 34" else "Table 29",
+       auroc = as.numeric(df$auroc), ci_lo = as.numeric(df$ci_lo), ci_hi = as.numeric(df$ci_hi),
+       n = if ("n" %in% colnames(df)) as.integer(df$n) else NA_integer_)
+}
+
+## NULL for outcome-blind data; otherwise list(preselected = TRUE, note, cell_key, nested).
+mi_preselection_info <- function(x) {
+  if (!mi_is_preselected(x)) return(NULL)
+  key <- tryCatch(x$cell_key %||% x$preselected_cell, error = function(e) NULL)
+  list(preselected = TRUE, note = tryCatch(x$preselection_note, error = function(e) NULL) %||% MI_PRESELECTION_NOTE,
+       cell_key = key, nested = mi_nested_reference(key))
+}
+
+## Warning box shown directly above every performance/association output computed on a preselected panel.
+## `info` is mi_preselection_info()'s value (NULL -> no box) or a plain note string.
+mi_preselection_warning_ui <- function(info = MI_PRESELECTION_NOTE) {
+  if (is.null(info)) return(NULL)
+  if (is.character(info)) info <- list(note = info, nested = NULL)
+  nested <- info$nested
+  shiny::div(
+    class = "empty-note mi-preselection-warning", style = "border-color: var(--color-danger, #e34948); margin-bottom:10px;",
+    shiny::icon("triangle-exclamation"), " ", shiny::tags$strong("In-sample result - not predictive accuracy. "), info$note %||% MI_PRESELECTION_NOTE,
+    shiny::tags$br(),
+    if (!is.null(nested)) shiny::tags$span(
+      shiny::tags$strong(sprintf("Nested, out-of-fold result for this cell (%s, %s): ", nested$cell_label, nested$table)),
+      sprintf("AUROC %.3f (95%% CI %.3f\u2013%.3f%s)%s", nested$auroc, nested$ci_lo, nested$ci_hi,
+              if (!is.na(nested$n)) sprintf("; n = %d", nested$n) else "",
+              if (nested$ci_lo <= 0.5 && nested$ci_hi >= 0.5) " - not distinguishable from chance." else "."))
+    else shiny::tags$span("The stored nested, out-of-fold result for this cell is not available in this deployment (see the pipeline's DIABLO performance tables, Table 29 / Table 34, on the Dataset Workspace tab).")
   )
 }
 

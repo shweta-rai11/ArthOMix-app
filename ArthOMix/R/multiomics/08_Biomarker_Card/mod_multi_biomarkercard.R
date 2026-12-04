@@ -73,7 +73,8 @@ mod_multi_biomarkercard_server <- function(id, multi_dataset = NULL, multi_resul
       df <- conc_df()
       if (is.null(df)) return(NULL)
       has_cor <- "correlation_r" %in% colnames(df) && any(!is.na(df$correlation_r))
-      df$evidence_tier <- as.character(cx_classify_evidence(df, has_correlation = has_cor))
+      ## the mapping table's methylation effect is delta_M (legacy `dbeta` input still accepted)
+      df$evidence_tier <- as.character(cx_classify_evidence(df, has_correlation = has_cor, meth_effect_col = mcc_meth_effect_col(df)))
       df
     })
 
@@ -303,35 +304,48 @@ mbc_section_dataset <- function(rows) {
         ),
         if (nrow(rows) > 1) tagList(
           p(class = "submodule-desc", "This gene–CpG pair has more than one row below (e.g. per-sex strata):"),
-          mbc_html_table(data.frame(
-            Stratum = if ("sex" %in% colnames(rows)) rows$sex else rep("Pooled", nrow(rows)),
-            Log2FC = round(rows$log2fc, 3), `Expr FDR` = signif(rows$expr_fdr, 3),
-            dBeta = round(rows$dbeta, 3), `Meth FDR` = signif(rows$meth_fdr, 3),
-            Direction = as.character(rows$direction_classification),
-            check.names = FALSE
-          ))
+          mbc_html_table(stats::setNames(data.frame(
+            if ("sex" %in% colnames(rows)) rows$sex else rep("Pooled", nrow(rows)),
+            round(rows$log2fc, 3), signif(rows$expr_fdr, 3),
+            round(mbc_col(rows, mcc_meth_effect_col(rows)), 3), signif(rows$meth_fdr, 3),
+            as.character(rows$direction_classification),
+            check.names = FALSE, stringsAsFactors = FALSE
+          ), c("Stratum", "Log2FC", "Expr genome-wide FDR",
+               if (identical(mcc_meth_effect_col(rows), "delta_M")) "\u0394M" else "\u0394\u03b2", "Meth genome-wide FDR", "Direction")))
         )
     )
   )
+}
+
+## numeric column by name, NA when absent
+mbc_col <- function(rows, col) if (!is.na(col) && col %in% colnames(rows)) rows[[col]] else rep(NA_real_, nrow(rows))
+## significance of one layer for a card row: NA (not assessable) when its genome-wide FDR is missing, never "Yes"
+mbc_sig <- function(r, sig_col, fdr_col) {
+  if (is.na(r[[fdr_col]] %||% NA)) return(NA)
+  s <- r[[sig_col]] %||% NA
+  if (is.na(s)) NA else isTRUE(as.logical(s))
 }
 
 mbc_section_expression <- function(r) {
   box(width = NULL, title = "Expression Evidence (Transcriptomics)", status = "primary", solidHeader = FALSE,
       tags$table(class = "table table-condensed",
                  mbc_row("Log2 fold-change", mbc_num(r$log2fc, 3)),
-                 mbc_row("FDR", mbc_num(r$expr_fdr, 4)),
+                 mbc_row("Genome-wide FDR", if (is.na(r$expr_fdr %||% NA)) MCC_SIG_NOT_ASSESSABLE else mbc_num(r$expr_fdr, 4)),
+                 mbc_row("FDR within-panel (descriptive)", mbc_num(r$panel_expr_fdr %||% NA_real_, 4)),
                  mbc_row("Direction", mbc_val(r$expression_direction)),
-                 mbc_row("Significant", if (isTRUE(r$sig_expression)) "Yes" else "No")
+                 mbc_row("Significant (genome-wide FDR)", mcc_significance_label(mbc_sig(r, "sig_expression", "expr_fdr")))
       ))
 }
 
 mbc_section_methylation <- function(r) {
   box(width = NULL, title = "Methylation Evidence (Methylomics)", status = "primary", solidHeader = FALSE,
       tags$table(class = "table table-condensed",
-                 mbc_row("Delta beta", mbc_num(r$dbeta, 3)),
-                 mbc_row("FDR", mbc_num(r$meth_fdr, 4)),
+                 mbc_row("\u0394M (M-value difference)", mbc_num(r$delta_M %||% NA_real_, 3)),
+                 mbc_row("\u0394\u03b2", mbc_num(r$delta_beta %||% r$dbeta %||% NA_real_, 3)),
+                 mbc_row("Genome-wide FDR", if (is.na(r$meth_fdr %||% NA)) MCC_SIG_NOT_ASSESSABLE else mbc_num(r$meth_fdr, 4)),
+                 mbc_row("FDR within-panel (descriptive)", mbc_num(r$panel_meth_fdr %||% NA_real_, 4)),
                  mbc_row("Direction", mbc_val(r$methylation_direction)),
-                 mbc_row("Significant", if (isTRUE(r$sig_methylation)) "Yes" else "No")
+                 mbc_row("Significant (genome-wide FDR)", mcc_significance_label(mbc_sig(r, "sig_methylation", "meth_fdr")))
       ))
 }
 

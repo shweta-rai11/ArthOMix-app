@@ -306,9 +306,12 @@ mod_multi_dataset_server <- function(id, multi_dataset, multi_results = NULL) {
         return(div(class = "empty-note", style = "border-color: var(--color-warning, #eda100);", icon("triangle-exclamation"),
                     " Could not load this analysis cell - see the notification for details."))
       }
-      div(class = "empty-note", icon("circle-check"),
-          tags$strong(" Preloaded Dataset loaded: "), "RA anti-TNF Multi-Omics Dataset (Transcriptomics + Methylomics). ",
-          "Use the pipeline below (Preview and Validate through Compatibility and Activate) - the same steps used for an uploaded dataset.")
+      tagList(
+        div(class = "empty-note", icon("circle-check"),
+            tags$strong(" Preloaded Dataset loaded: "), "RA anti-TNF Multi-Omics Dataset (Transcriptomics + Methylomics). ",
+            "Use the pipeline below (Preview and Validate through Compatibility and Activate) - the same steps used for an uploaded dataset."),
+        mi_preselection_warning_ui(mi_preselection_info(multi_dataset))
+      )
     })
 
     observeEvent(input$load_preloaded_btn, {
@@ -323,6 +326,10 @@ mod_multi_dataset_server <- function(id, multi_dataset, multi_results = NULL) {
       multi_dataset$loaded_at <- Sys.time()
 
       res <- mi_preloaded_cell_dataset(input$preloaded_cell)
+      ## B-019: carry the "selected on all patients' outcomes" flag with the active dataset
+      multi_dataset$preselected <- isTRUE(res$ok) && isTRUE(res$preselected)
+      multi_dataset$preselection_note <- if (isTRUE(res$ok)) res$preselection_note else NULL
+      multi_dataset$preselected_cell <- if (isTRUE(res$ok)) input$preloaded_cell else NULL
       if (!isTRUE(res$ok)) {
         showNotification(res$error, type = "error")
         raw$mats <- list(); raw$validations <- list(); raw$labels <- list(); raw$provenance <- list(); raw$meta <- NULL
@@ -343,6 +350,9 @@ mod_multi_dataset_server <- function(id, multi_dataset, multi_results = NULL) {
       multi_dataset$sample_meta <- NULL
       multi_dataset$overlap <- NULL
       multi_dataset$loaded_at <- NULL
+      multi_dataset$preselected <- FALSE
+      multi_dataset$preselection_note <- NULL
+      multi_dataset$preselected_cell <- NULL
 
       raw$mats <- list(); raw$validations <- list(); raw$labels <- list()
       raw$provenance <- list(); raw$meta <- NULL
@@ -1157,6 +1167,11 @@ mod_multi_dataset_server <- function(id, multi_dataset, multi_results = NULL) {
       multi_dataset$sample_meta <- raw$meta
       multi_dataset$overlap <- ov_now
       multi_dataset$loaded_at <- Sys.time()
+      if (!identical(input$dataset_source, "preloaded")) {
+        multi_dataset$preselected <- FALSE
+        multi_dataset$preselection_note <- NULL
+        multi_dataset$preselected_cell <- NULL
+      }
 
       arthomix_provenance_push(arthomix_provenance_record(
         module = "mod_multi_dataset",

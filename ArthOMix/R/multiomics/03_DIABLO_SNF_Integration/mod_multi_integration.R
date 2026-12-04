@@ -62,15 +62,22 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
         list(
           ok = TRUE, layers = multi_dataset$layers, sample_meta = multi_dataset$sample_meta, outcome_col = NULL,
           label = sprintf("Active Multi-Omics Dataset (%s)", paste(names(multi_dataset$layers), collapse = " + ")),
-          provenance = sprintf("Active Multi-Omics Dataset from the Dataset Workspace tab (source: %s).", multi_dataset$source %||% "unknown")
+          provenance = sprintf("Active Multi-Omics Dataset from the Dataset Workspace tab (source: %s).", multi_dataset$source %||% "unknown"),
+          preselected = mi_is_preselected(multi_dataset), preselection_note = multi_dataset$preselection_note, cell_key = multi_dataset$preselected_cell
         )
       }
+    })
+    ## B-019: NULL on outcome-blind data; otherwise the warning + stored nested result for the cell
+    mi_presel <- reactive({
+      d <- mi_dataset()
+      if (!isTRUE(d$ok)) return(NULL)
+      mi_preselection_info(d)
     })
 
     output$source_note <- renderUI({
       d <- mi_dataset()
       if (!isTRUE(d$ok)) return(mi_warn(d$error))
-      tagList(mi_ok(d$provenance),
+      tagList(mi_ok(d$provenance), mi_preselection_warning_ui(mi_presel()),
               if (!identical(input$data_source, "preloaded")) multi_harmonisation_note(multi_results, n_here = tryCatch(mi_val()$n_shared, error = function(e) NULL)))
     })
 
@@ -283,6 +290,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
         diablo_state$submitted <- TRUE
         diablo_state$outcome_used <- outcome
         diablo_state$outcome_col_used <- input$outcome_col
+        diablo_state$preselection <- mi_presel()
         p <- d_params()
         ids <- v$shared_ids
         session$onFlushed(function() diablo_task$invoke(layers, outcome, ids, p), once = TRUE)
@@ -301,6 +309,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
         showNotification("Running DIABLO synchronously - the app will be briefly unresponsive.", type = "message", duration = 5)
         diablo_state$outcome_used <- stats::setNames(mi_dataset()$sample_meta[[input$outcome_col]], rownames(mi_dataset()$sample_meta))
         diablo_state$outcome_col_used <- input$outcome_col
+        diablo_state$preselection <- mi_presel()
         res <- run_diablo()
         diablo_state$error <- if (!isTRUE(res$ok)) res$error else NULL
         if (isTRUE(res$ok)) diablo_state$result <- res
@@ -336,6 +345,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
       sel <- mi_diablo_selected_features_df(res$fit)
       scores_df <- mi_diablo_sample_scores_df(res$fit, diablo_state$outcome_used)
       p <- res$params
+      presel <- diablo_state$preselection
       keepx_txt <- paste(sprintf("%s: %s", names(p$keepX), vapply(p$keepX, paste, character(1), collapse = ",")), collapse = " | ")
 
       tagList(
@@ -353,14 +363,15 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
             div(style = "display:flex; gap:10px; flex-wrap:wrap;",
                 mi_stat_card("Valid", "Model status", ARTHOMIX_COLORS$aqua),
                 mi_stat_card(p$n_samples, "Samples"), mi_stat_card(length(p$blocks), "Blocks"), mi_stat_card(p$ncomp, "Components"))),
-        box(width = NULL, title = "Performance (cross-validated)", status = "primary", solidHeader = FALSE,
+        box(width = NULL, title = mi_metric_label("Performance (cross-validated)", !is.null(presel), "Performance (cross-validated)"), status = "primary", solidHeader = FALSE,
+            mi_preselection_warning_ui(presel),
             if (is.null(perf_sum)) mi_warn("Performance could not be computed for this configuration.") else tagList(
               div(style = "display:flex; gap:10px; flex-wrap:wrap;",
                   mi_stat_card(sprintf("%.3f", perf_sum$ber), "Balanced error rate (BER)"),
                   mi_stat_card(sprintf("%.3f", perf_sum$overall_error), "Overall error rate")),
               multi_plot_or_empty(function() mi_diablo_error_bar_plot(perf_sum), ns("d_error_plot"), height = "260px"),
               div(class = "table-toolbar", downloadButton(ns("d_dl_error_png"), "Download plot (PNG)", class = "btn-sm")),
-              if (!is.null(perf_sum$auc)) tagList(h5("AUROC (pooled out-of-fold predictions, per-fold refits; DeLong 95% CI)"), DT::dataTableOutput(ns("d_auc_table")))
+              if (!is.null(perf_sum$auc)) tagList(h5(mi_metric_label("AUROC (pooled out-of-fold predictions, per-fold refits; DeLong 95% CI)", !is.null(presel), "AUROC (DeLong 95% CI)")), DT::dataTableOutput(ns("d_auc_table")))
             )),
         box(width = NULL, title = "Selected multi-omics features", status = "primary", solidHeader = FALSE,
             if (is.null(sel)) mi_warn("No features were selected.") else tagList(
@@ -589,7 +600,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
         snf_state$error <- NULL
         snf_state$result <- NULL
         snf_state$submitted <- TRUE
-        snf_state$layers_used <- layers; snf_state$sample_meta <- d$sample_meta; snf_state$dataset_label <- d$label
+        snf_state$layers_used <- layers; snf_state$sample_meta <- d$sample_meta; snf_state$dataset_label <- d$label; snf_state$preselection <- mi_presel()
         p <- s_params()
         session$onFlushed(function() snf_task$invoke(layers, p), once = TRUE)
       })
@@ -606,7 +617,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
         validate(need(isTRUE(snf_elig()$ok), snf_elig()$reason))
         showNotification("Running SNF synchronously (future/promises not installed).", type = "message", duration = 5)
         d <- req(mi_dataset()); v <- req(val_for_blocks(input$s_blocks))
-        snf_state$layers_used <- lapply(d$layers[input$s_blocks], function(m) m[v$shared_ids, , drop = FALSE]); snf_state$sample_meta <- d$sample_meta; snf_state$dataset_label <- d$label
+        snf_state$layers_used <- lapply(d$layers[input$s_blocks], function(m) m[v$shared_ids, , drop = FALSE]); snf_state$sample_meta <- d$sample_meta; snf_state$dataset_label <- d$label; snf_state$preselection <- mi_presel()
         res <- run_snf()
         snf_state$error <- if (!isTRUE(res$ok)) res$error else NULL
         if (isTRUE(res$ok)) snf_state$result <- res
@@ -724,13 +735,16 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
       }
       ph <- tryCatch(snf_posthoc(), error = function(e) NULL)
       box(width = NULL, title = "Post-hoc outcome evaluation", status = "primary", solidHeader = FALSE,
-          p(class = "submodule-desc", tags$strong("Post-hoc evaluation, not SNF prediction accuracy"), " - clusters were formed without the outcome; this checks whether they line up with it."),
+          mi_preselection_warning_ui(mi_presel()),
+          p(class = "submodule-desc", tags$strong("Post-hoc evaluation, not SNF prediction accuracy"),
+            if (is.null(mi_presel())) " - clusters were formed without the outcome; this checks whether they line up with it."
+            else " - the clustering algorithm did not see the outcome, but the features it clustered on were chosen with it, so agreement with the outcome is expected by construction."),
           if (is.null(ph)) mi_warn("Not enough matched samples with a valid outcome for this comparison.") else tagList(
             verbatimTextOutput(ns("s_posthoc_table")),
             div(style = "display:flex; gap:10px; flex-wrap:wrap;",
-                mi_stat_card(sprintf("%.3f", ph$nmi), "NMI (cluster vs. outcome)"),
-                mi_stat_card(sprintf("%.3f", ph$ari), "Adjusted Rand Index"),
-                mi_stat_card(sprintf("%.3g", ph$fisher_p), "Fisher's exact p"))
+                mi_stat_card(sprintf("%.3f", ph$nmi), mi_metric_label("NMI (cluster vs. outcome)", !is.null(mi_presel()))),
+                mi_stat_card(sprintf("%.3f", ph$ari), mi_metric_label("Adjusted Rand Index", !is.null(mi_presel()))),
+                mi_stat_card(sprintf("%.3g", ph$fisher_p), mi_metric_label("Fisher's exact p", !is.null(mi_presel()))))
           ))
     })
     output$s_posthoc_table <- renderPrint(print(req(snf_posthoc())$table))
@@ -758,13 +772,18 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
       }
       d <- mi_dataset(); v <- mi_val()
       outcome <- stats::setNames(d$sample_meta[[input$outcome_col]], rownames(d$sample_meta))
-      mi_compare_supervised(d$layers[diablo_state$result$params$blocks], outcome, v$shared_ids, diablo_state$result)
+      out <- mi_compare_supervised(d$layers[diablo_state$result$params$blocks], outcome, v$shared_ids, diablo_state$result)
+      ## either the DIABLO run or the single-omics baselines used an outcome-selected panel
+      out$preselection <- mi_presel() %||% diablo_state$preselection
+      out
     }, ignoreInit = TRUE)
     output$c_supervised_ui <- renderUI({
       res <- tryCatch(c_supervised(), error = function(e) NULL)
       if (is.null(res)) return(NULL)
       if (!isTRUE(res$ok)) return(mi_stop(res$error))
       tagList(
+        mi_preselection_warning_ui(res$preselection),
+        if (!is.null(res$preselection)) h5(mi_metric_label("", TRUE, "DIABLO vs. single-omics performance")),
         multi_plot_or_empty(function() mi_compare_bar_plot(res$table), ns("c_sup_plot"), height = "260px"),
         div(class = "table-toolbar", downloadButton(ns("c_dl_sup_png"), "Download plot (PNG)", class = "btn-sm")),
         DT::dataTableOutput(ns("c_sup_table")),
@@ -788,7 +807,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
       res <- tryCatch(c_unsupervised(), error = function(e) NULL)
       if (is.null(res)) return(NULL)
       if (!isTRUE(res$ok)) return(mi_stop(res$error))
-      DT::dataTableOutput(ns("c_unsup_table"))
+      DT::dataTableOutput(ns("c_unsup_table"))  # block-vs-fused agreement only; no outcome involved
     })
     output$c_unsup_table <- DT::renderDataTable({
       DT::datatable(req(c_unsupervised())$table, rownames = FALSE, options = list(dom = "t"), class = "stripe hover compact")
@@ -903,6 +922,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
         engine <- input$ss_engine %||% "diablo"
         p <- ss_params()
         ss_state$error <- NULL; ss_state$result <- NULL; ss_state$submitted <- TRUE
+        ss_state$preselection <- mi_presel()
         session$onFlushed(function() ss_task$invoke(expr, meth, meta, outcome_col, covariate_col, sex_mode, engine, p), once = TRUE)
       })
       observe({
@@ -918,6 +938,7 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
         sex_mode <- input$ss_sex_mode %||% "pooled"
         validate(need(identical(sex_mode, "pooled") || !is.null(ss_sex_col()), "No Sex/Gender column found. Switch Sex stratification to \"All (pooled)\", or use a dataset with a Sex/Gender column."))
         showNotification("Running Sex-Stratified analysis synchronously (future/promises not installed) - the app will be briefly unresponsive.", type = "message", duration = 5)
+        ss_state$preselection <- mi_presel()
         res <- run_ss()
         ss_state$error <- if (!isTRUE(res$ok)) res$error else NULL
         if (isTRUE(res$ok)) ss_state$result <- res
@@ -952,9 +973,11 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
       perf <- res$performance
       panels <- res$panels
       skipped <- Filter(function(r) !isTRUE(r$ok), res$strata)
+      presel <- ss_state$preselection
 
       tagList(
-        box(width = NULL, title = "Performance by stratum (nested cross-validated AUROC)", status = "primary", solidHeader = FALSE,
+        box(width = NULL, title = mi_metric_label("Performance by stratum (nested cross-validated AUROC)", !is.null(presel), "Performance by stratum: AUROC"), status = "primary", solidHeader = FALSE,
+            mi_preselection_warning_ui(presel),
             div(style = "display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;",
                 lapply(seq_len(nrow(perf)), function(i) {
                   call_i <- if ("auroc_call" %in% colnames(perf)) perf$auroc_call[i] else multi_auroc_call(perf$auroc[i], perf$ci_lo[i], perf$ci_hi[i])
@@ -989,7 +1012,11 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
     output$ss_perf_table <- DT::renderDataTable({
       DT::datatable(req(ss_state$result)$performance, rownames = FALSE, options = list(dom = "t"), class = "stripe hover compact")
     })
-    output$ss_dl_perf <- downloadHandler(function() "sex_stratified_performance.csv", function(file) utils::write.csv(req(ss_state$result)$performance, file, row.names = FALSE))
+    output$ss_dl_perf <- downloadHandler(function() "sex_stratified_performance.csv", function(file) {
+      perf <- req(ss_state$result)$performance
+      if (!is.null(ss_state$preselection)) perf$preselected_panel <- TRUE
+      utils::write.csv(perf, file, row.names = FALSE)
+    })
     output$ss_panel_table <- DT::renderDataTable({
       DT::datatable(req(ss_state$result)$panels, rownames = FALSE, options = list(pageLength = 15, scrollX = TRUE), class = "stripe hover compact")
     })
@@ -1005,15 +1032,19 @@ mod_multi_integration_server <- function(id, multi_dataset = NULL, multi_results
       if (is.null(d) || !isTRUE(d$ok)) return()
       multi_results$integration <- list(
         cell = list(label = d$label),
+        ## B-019: TRUE when the DIABLO / SNF results here were computed on an outcome-selected preloaded panel
+        preselected = !is.null(diablo_state$preselection) || !is.null(snf_state$preselection),
         perf = if (!is.null(diablo_state$result)) mi_diablo_performance_summary(diablo_state$result) else NULL,
         snf_perf = if (!is.null(snf_state$result)) snf_state$result$params else NULL,
         ## Hand-off so SNF Clustering can reuse this fused network without rerunning SNF.
         snf = if (!is.null(snf_state$result)) list(
           result = snf_state$result, layers = snf_state$layers_used, sample_meta = snf_state$sample_meta,
-          dataset_label = snf_state$dataset_label, run_at = Sys.time()
+          dataset_label = snf_state$dataset_label, run_at = Sys.time(),
+          preselected = !is.null(snf_state$preselection), preselection_note = snf_state$preselection$note,
+          cell_key = snf_state$preselection$cell_key
         ) else NULL
       )
-      multi_results$integration_stratified <- if (!is.null(ss_state$result)) list(cell = list(label = d$label), result = ss_state$result) else NULL
+      multi_results$integration_stratified <- if (!is.null(ss_state$result)) list(cell = list(label = d$label), result = ss_state$result, preselected = !is.null(ss_state$preselection)) else NULL
     })
 
     ## ---- provenance records (session-wide Analysis records log) ----

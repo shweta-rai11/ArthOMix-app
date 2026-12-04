@@ -59,8 +59,9 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
     output$source_note <- renderUI({
       d <- sc_dataset()
       if (!isTRUE(d$ok)) return(mi_warn(d$error))
+      presel_now <- mi_preselection_info(d)
       if (!MULTI_SNF_LIVE_AVAILABLE) return(mi_stop("SNFtool is not installed in this deployment - SNF Clustering is unavailable."))
-      tagList(mi_ok(d$provenance),
+      tagList(mi_ok(d$provenance), mi_preselection_warning_ui(presel_now),
               if (!identical(input$data_source, "preloaded")) multi_harmonisation_note(multi_results, n_here = tryCatch(sc_val_raw()$n_shared, error = function(e) NULL)))
     })
 
@@ -282,6 +283,7 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       state$layers_used <- layers
       state$dataset_label <- sc_dataset()$label
       state$sample_meta <- sc_dataset()$sample_meta
+      state$preselection <- mi_preselection_info(sc_dataset())  # B-019
       layers
     }
 
@@ -525,13 +527,19 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       if (length(det$categorical) == 0 && length(det$continuous) == 0 && is.null(det$survival)) {
         return(box(width = NULL, title = "Clinical association", status = "primary", solidHeader = FALSE, multi_empty_state("Clinical outcome unavailable for this dataset.")))
       }
+      presel <- state$preselection
       tagList(
-        p(class = "submodule-desc", tags$strong("This is post-hoc evaluation, not model validation"), " - clusters were formed without clinical variables; this checks alignment afterward only."),
-        if (length(det$categorical) > 0) box(width = NULL, title = "Categorical variables (Fisher's exact test)", status = "primary", solidHeader = FALSE,
+        mi_preselection_warning_ui(presel),
+        p(class = "submodule-desc", tags$strong("This is post-hoc evaluation, not model validation"),
+          if (is.null(presel)) " - clusters were formed without clinical variables; this checks alignment afterward only."
+          else " - the clustering algorithm did not see the outcome, but the features it clustered on were chosen with it, so cluster-outcome agreement is expected by construction."),
+        if (length(det$categorical) > 0) box(width = NULL, title = mi_metric_label("Categorical variables (Fisher's exact test)", !is.null(presel)), status = "primary", solidHeader = FALSE,
             checkboxGroupInput(ns("clin_cat_vars"), "Select variable(s) to test", choices = det$categorical, inline = TRUE),
+            mi_preselection_warning_ui(presel),
             uiOutput(ns("clin_cat_ui"))),
-        if (length(det$continuous) > 0) box(width = NULL, title = "Continuous variables (Kruskal-Wallis test)", status = "primary", solidHeader = FALSE,
+        if (length(det$continuous) > 0) box(width = NULL, title = mi_metric_label("Continuous variables (Kruskal-Wallis test)", !is.null(presel)), status = "primary", solidHeader = FALSE,
             checkboxGroupInput(ns("clin_cont_vars"), "Select variable(s) to test", choices = det$continuous, inline = TRUE),
+            mi_preselection_warning_ui(presel),
             uiOutput(ns("clin_cont_ui"))),
         box(width = NULL, title = "Survival", status = "primary", solidHeader = FALSE,
             if (is.null(det$survival) || !requireNamespace("survival", quietly = TRUE)) multi_empty_state("Survival data were not detected for this dataset.")
@@ -669,7 +677,8 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
           sprintf("Dataset: %s", state$dataset_label %||% "-"),
           sfc_summary_lines(res, state$stability),
           sprintf("SNFtool version: %s", tryCatch(as.character(utils::packageVersion("SNFtool")), error = function(e) "unknown")),
-          "Clusters are unsupervised molecular groups; any clinical association reported alongside is post-hoc and not used to choose the cluster count."
+          "Clusters are unsupervised molecular groups; any clinical association reported alongside is post-hoc and not used to choose the cluster count.",
+          if (!is.null(state$preselection)) paste("WARNING:", state$preselection$note)
         ), file.path(tmp, "analysis_summary.md"))
         old_wd <- getwd(); on.exit(setwd(old_wd), add = TRUE)
         setwd(tmp)
@@ -685,7 +694,8 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
         drug = d$label,
         params = if (!is.null(state$result)) state$result$params else NULL,
         stability = if (!is.null(state$stability) && isTRUE(state$stability$ok)) state$stability$verdict else NULL,
-        clusters = if (!is.null(state$result)) state$result$clusters else NULL
+        clusters = if (!is.null(state$result)) state$result$clusters else NULL,
+        preselected = mi_is_preselected(d)
       )
     })
 

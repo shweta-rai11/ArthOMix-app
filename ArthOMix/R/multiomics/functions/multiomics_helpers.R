@@ -156,11 +156,23 @@ multi_analysis_summary_table <- function(multi_dataset, multi_results) {
   )
 }
 
+## B-026: BH over the pre-selected gene-CpG pair table is NOT a significance test (the rows were chosen
+## for being extreme, and each gene repeats once per CpG). It is kept as panel_expr_fdr / panel_meth_fdr
+## ("within-panel, descriptive"). expr_fdr / meth_fdr - the columns every significance call reads - come
+## from the genome-wide columns (genome_expr_fdr / genome_meth_fdr, see mcc_join_genome_wide_significance()),
+## and are NA ("not assessable") when no genome-wide value exists. Call this AFTER the genome-wide join.
 multi_mapping_add_fdr <- function(df) {
   if (is.null(df)) return(df)
   out <- df
-  if ("expr_p" %in% colnames(out)) out$expr_fdr <- stats::p.adjust(out$expr_p, method = "BH")
-  if ("meth_p" %in% colnames(out)) out$meth_fdr <- stats::p.adjust(out$meth_p, method = "BH")
+  genome <- function(col) if (col %in% colnames(out)) suppressWarnings(as.numeric(out[[col]])) else rep(NA_real_, nrow(out))
+  if ("expr_p" %in% colnames(out)) {
+    out$panel_expr_fdr <- stats::p.adjust(out$expr_p, method = "BH")
+    out$expr_fdr <- genome("genome_expr_fdr")
+  }
+  if ("meth_p" %in% colnames(out)) {
+    out$panel_meth_fdr <- stats::p.adjust(out$meth_p, method = "BH")
+    out$meth_fdr <- genome("genome_meth_fdr")
+  }
   out
 }
 

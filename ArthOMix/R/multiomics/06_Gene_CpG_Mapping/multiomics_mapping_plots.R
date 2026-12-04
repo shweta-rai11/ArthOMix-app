@@ -1,14 +1,14 @@
 ## R/multiomics/06_Gene_CpG_Mapping/multiomics_mapping_plots.R
 ## Plots 1-6 for the "Gene-CpG Mapping" submodule. Returns NULL, never a fake plot, when data is missing.
 
-mcc_plot_scatter <- function(df, color_by = "region_fine", meth_value = c("dbeta", "delta_beta")) {
+mcc_plot_scatter <- function(df, color_by = "region_fine", meth_value = c("delta_M", "delta_beta")) {
   meth_value <- match.arg(meth_value)
   need <- c("log2fc", meth_value, color_by)
   if (is.null(df) || nrow(df) == 0 || !all(need %in% colnames(df))) return(NULL)
   d <- df[!is.na(df$log2fc) & !is.na(df[[meth_value]]), , drop = FALSE]
   if (nrow(d) == 0) return(NULL)
   d[[color_by]][is.na(d[[color_by]])] <- "Unknown"
-  ylab <- if (meth_value == "dbeta") "Methylation change (delta-M)" else "Methylation change (delta-Beta)"
+  ylab <- if (meth_value == "delta_M") "Methylation change (delta-M)" else "Methylation change (delta-Beta)"
   ggplot2::ggplot(d, ggplot2::aes(x = log2fc, y = .data[[meth_value]], color = .data[[color_by]])) +
     ggplot2::geom_hline(yintercept = 0, color = ARTHOMIX_COLORS$grid) +
     ggplot2::geom_vline(xintercept = 0, color = ARTHOMIX_COLORS$grid) +
@@ -29,7 +29,7 @@ mcc_plot_pair_correlation <- function(x, y, gene, cpg, r, p, fdr, n, xlab = "Met
     theme_arthomix()
 }
 
-mcc_plot_quadrant <- function(df, meth_value = c("dbeta", "delta_beta"), top_label_n = 15) {
+mcc_plot_quadrant <- function(df, meth_value = c("delta_M", "delta_beta"), top_label_n = 15) {
   meth_value <- match.arg(meth_value)
   need <- c("log2fc", meth_value, "gene_symbol")
   if (is.null(df) || nrow(df) == 0 || !all(need %in% colnames(df))) return(NULL)
@@ -47,7 +47,7 @@ mcc_plot_quadrant <- function(df, meth_value = c("dbeta", "delta_beta"), top_lab
     ggplot2::geom_point(alpha = 0.6, size = 1.6) +
     ggrepel::geom_text_repel(data = lbl, ggplot2::aes(label = gene_symbol), size = 2.8, max.overlaps = 30, show.legend = FALSE) +
     ggplot2::scale_color_manual(values = arthomix_pair(unique(d$quadrant))) +
-    ggplot2::labs(x = "Expression log2FC", y = if (meth_value == "dbeta") "Methylation change (delta-M)" else "Methylation change (delta-Beta)", color = "Quadrant") +
+    ggplot2::labs(x = "Expression log2FC", y = if (meth_value == "delta_M") "Methylation change (delta-M)" else "Methylation change (delta-Beta)", color = "Quadrant") +
     theme_arthomix()
 }
 
@@ -67,17 +67,17 @@ mcc_plot_location <- function(df) {
 }
 
 mcc_plot_evidence_heatmap <- function(df, top_n = 30) {
-  need <- c("gene_symbol", "cpg", "log2fc", "dbeta")
+  need <- c("gene_symbol", "cpg", "log2fc", "delta_M")
   if (is.null(df) || nrow(df) == 0 || !all(need %in% colnames(df))) return(NULL)
   d <- df
-  d$rank_metric <- if ("priority_score" %in% colnames(d)) d$priority_score else abs(d$log2fc) * abs(d$dbeta)
+  d$rank_metric <- if ("priority_score" %in% colnames(d)) d$priority_score else abs(d$log2fc) * abs(d$delta_M)
   d <- utils::head(d[order(-d$rank_metric), , drop = FALSE], top_n)
   if (nrow(d) == 0) return(NULL)
   d$label <- paste(d$gene_symbol, d$cpg, sep = " / ")
   ev <- data.frame(
     label = rep(d$label, 5),
-    metric = rep(c("Expression |log2FC|", "Methylation |delta-M|", "Correlation |r|", "-log10(FDR)", "Priority score"), each = nrow(d)),
-    value = c(abs(d$log2fc), abs(d$dbeta),
+    metric = rep(c("Expression |log2FC|", "Methylation |delta-M|", "Correlation |r|", "-log10(genome-wide FDR)", "Priority score"), each = nrow(d)),
+    value = c(abs(d$log2fc), abs(d$delta_M),
               abs(d$correlation_r %||% rep(NA_real_, nrow(d))),
               -log10(pmin(d$expr_fdr %||% NA_real_, d$meth_fdr %||% NA_real_, na.rm = FALSE)),
               d$priority_score %||% rep(NA_real_, nrow(d))),

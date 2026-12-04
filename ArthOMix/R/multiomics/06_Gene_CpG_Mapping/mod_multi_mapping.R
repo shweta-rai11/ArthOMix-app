@@ -56,15 +56,18 @@ mod_multi_mapping_ui <- function(id) {
         width = NULL, title = "4. Thresholds, region & model", status = "primary", solidHeader = FALSE, collapsible = TRUE,
         fluidRow(
           column(6, numericInput(ns("expr_thresh"), "log2FC threshold", value = 1, step = 0.1, min = 0)),
-          column(6, numericInput(ns("expr_fdr_thresh"), "Expression FDR <", value = 0.05, step = 0.01, min = 0, max = 1))
+          column(6, numericInput(ns("expr_fdr_thresh"), "Expression genome-wide FDR <", value = 0.05, step = 0.01, min = 0, max = 1))
         ),
         fluidRow(
-          column(6, numericInput(ns("meth_thresh"), "|delta-M| threshold", value = 0.5, step = 0.1, min = 0)),
-          column(6, numericInput(ns("meth_fdr_thresh"), "Methylation FDR <", value = 0.05, step = 0.01, min = 0, max = 1))
+          column(6, numericInput(ns("meth_thresh"), "|\u0394M| threshold", value = 0.5, step = 0.1, min = 0)),
+          column(6, numericInput(ns("meth_fdr_thresh"), "Methylation genome-wide FDR <", value = 0.05, step = 0.01, min = 0, max = 1))
         ),
         numericInput(ns("genome_p_thresh"), "Genome-wide DEG/DMP nominal p <", value = 0.05, step = 0.01, min = 0, max = 1),
         div(class = "empty-note", icon("circle-info"),
             "Uncorrected p from genome-wide DEG/DMP discovery, not a small-panel FDR. See the Direction tab's Significant section."),
+        div(class = "empty-note", icon("circle-info"),
+            "Significance calls use the genome-wide FDR (BH across all tested genes / CpGs). Where no genome-wide value exists for a gene or CpG, significance is \"Not assessable\", not \"Yes\". ",
+            "The FDR recomputed inside the candidate panel is shown as \"within-panel (descriptive)\" only. The methylation effect and its threshold are \u0394M (M-value difference); \u0394\u03b2 is shown where beta values exist."),
         selectizeInput(ns("region"), "Genomic region", choices = CX_REGION_FINE_VOCAB, multiple = TRUE, options = list(placeholder = "All regions")),
         fluidRow(
           column(6, selectInput(ns("cor_method"), "Correlation method", choices = c("Pearson" = "pearson", "Spearman" = "spearman"))),
@@ -175,10 +178,10 @@ mod_multi_mapping_server <- function(id, multi_dataset = NULL, multi_results = N
     output$genecpg_table <- DT::renderDataTable({
       r <- req(mcc_ok(state$result))
       cols <- intersect(c("gene_symbol", "gene_id", "transcript_id", "cpg", "chr", "pos", "strand",
-                           "region_fine", "island_context", "tss_distance", "log2fc", "expr_fdr",
-                           "dbeta", "delta_beta", "meth_fdr", "correlation_r", "correlation_fdr",
+                           "region_fine", "island_context", "tss_distance", "log2fc", "expr_fdr", "panel_expr_fdr",
+                           "delta_M", "delta_beta", "meth_fdr", "panel_meth_fdr", "correlation_r", "correlation_fdr",
                            "direction_classification", "canonical_label", "diablo", "diablo_status", "snf", "joint", "sex", "dataset"), colnames(r$pairs_df))
-      DT::datatable(r$pairs_df[, cols, drop = FALSE], rownames = FALSE, options = list(pageLength = 15, scrollX = TRUE), class = "stripe hover compact")
+      DT::datatable(r$pairs_df[, cols, drop = FALSE], rownames = FALSE, colnames = mcc_display_colnames(cols), options = list(pageLength = 15, scrollX = TRUE), class = "stripe hover compact")
     })
     output$dl_pairs_csv <- downloadHandler(function() "mapping_gene_cpg_results.csv",
                                             function(file) utils::write.csv(req(mcc_ok(state$result))$pairs_df, file, row.names = FALSE))
@@ -205,9 +208,9 @@ mod_multi_mapping_server <- function(id, multi_dataset = NULL, multi_results = N
           DT::dataTableOutput(ns("direction_significant_table")),
           hr()
         ),
-        tags$h5("Significance-gated direction (this run's own expression + methylation thresholds)"),
+        tags$h5("Significance-gated direction (genome-wide FDR + this run's effect-size thresholds)"),
         div(class = "empty-note", icon("circle-info"),
-            "A direction label requires clearing both the expression and methylation thresholds; otherwise it's Weak/uncertain or Not applicable."),
+            "A direction label requires clearing both the expression and methylation thresholds on the genome-wide FDR; otherwise it's Weak/uncertain, or Not assessable where no genome-wide FDR exists for the gene or CpG."),
         DT::dataTableOutput(ns("direction_table"))
       )
     })
@@ -239,9 +242,9 @@ mod_multi_mapping_server <- function(id, multi_dataset = NULL, multi_results = N
       if (nrow(df) == 0) return(DT::datatable(data.frame(Message = "No pairs clear this nominal p threshold on both omics - try raising it."), rownames = FALSE, options = list(dom = "t")))
       cols <- intersect(c("sex", "gene_symbol", "cpg", "raw_direction", "region_fine", "raw_canonical_label",
                            "genome_expr_p", "genome_expr_fdr", "genome_expr_logfc",
-                           "genome_meth_p", "genome_meth_fdr", "genome_meth_dbeta",
+                           "genome_meth_p", "genome_meth_fdr", "genome_meth_delta_M", "genome_meth_delta_beta",
                            "biomarker_source", "diablo_status"), colnames(df))
-      DT::datatable(df[, cols, drop = FALSE], rownames = FALSE, filter = "top",
+      DT::datatable(df[, cols, drop = FALSE], rownames = FALSE, filter = "top", colnames = mcc_display_colnames(cols),
                     options = list(pageLength = 15, scrollX = TRUE), class = "stripe hover compact")
     })
     output$dl_direction_significant_csv <- downloadHandler(
@@ -269,19 +272,19 @@ mod_multi_mapping_server <- function(id, multi_dataset = NULL, multi_results = N
     output$biomarkers_ui <- renderUI({
       r <- req(mcc_ok(state$result))
       tagList(
-        div(class = "table-toolbar", downloadButton(ns("dl_candidates_csv"), "Candidate biomarkers (CSV)", class = "btn-sm")),
+        div(class = "table-toolbar", downloadButton(ns("dl_candidates_csv"), "Candidate biomarkers - supported + prioritised (CSV)", class = "btn-sm")),
         DT::dataTableOutput(ns("biomarker_table"))
       )
     })
     output$biomarker_table <- DT::renderDataTable({
       r <- req(mcc_ok(state$result))
-      cols <- intersect(c("gene_symbol", "cpg", "sex", "log2fc", "dbeta", "region_fine", "direction_classification",
+      cols <- intersect(c("gene_symbol", "cpg", "sex", "log2fc", "delta_M", "region_fine", "direction_classification",
                            "correlation_r", "correlation_fdr", "diablo", "diablo_status", "snf", "joint", "priority_score", "evidence_label"), colnames(r$pairs_df))
-      DT::datatable(r$pairs_df[, cols, drop = FALSE], rownames = FALSE, options = list(pageLength = 15, scrollX = TRUE), class = "stripe hover compact")
+      DT::datatable(r$pairs_df[, cols, drop = FALSE], rownames = FALSE, colnames = mcc_display_colnames(cols), options = list(pageLength = 15, scrollX = TRUE), class = "stripe hover compact")
     })
     output$dl_candidates_csv <- downloadHandler(function() "mapping_candidate_biomarkers.csv", function(file) {
       r <- req(mcc_ok(state$result))
-      utils::write.csv(r$pairs_df[r$pairs_df$evidence_label %in% MCC_EVIDENCE_LABELS, , drop = FALSE], file, row.names = FALSE)
+      utils::write.csv(mcc_candidate_rows(r$pairs_df), file, row.names = FALSE)
     })
 
     output$plots_ui <- renderUI({
@@ -360,7 +363,7 @@ mod_multi_mapping_server <- function(id, multi_dataset = NULL, multi_results = N
     output$dl_pairs_csv2 <- downloadHandler(function() "mapping_gene_cpg_results.csv", function(file) utils::write.csv(req(mcc_ok(state$result))$pairs_df, file, row.names = FALSE))
     output$dl_candidates_csv2 <- downloadHandler(function() "mapping_candidate_biomarkers.csv", function(file) {
       r <- req(mcc_ok(state$result))
-      utils::write.csv(r$pairs_df[r$pairs_df$evidence_label %in% MCC_EVIDENCE_LABELS, , drop = FALSE], file, row.names = FALSE)
+      utils::write.csv(mcc_candidate_rows(r$pairs_df), file, row.names = FALSE)
     })
     output$dl_annotation_csv2 <- downloadHandler(function() "mapping_annotation.csv", function(file) {
       r <- req(mcc_ok(state$result))
@@ -380,7 +383,7 @@ mod_multi_mapping_server <- function(id, multi_dataset = NULL, multi_results = N
       sc <- tryCatch(mcc_summary_counts(r$pairs_df, "sex" %in% colnames(r$pairs_df)), error = function(e) NULL)
       arthomix_provenance_push(arthomix_provenance_record(
         module = "mod_multi_mapping",
-        checksum_input = list(pairs = r$pairs_df[, intersect(c("gene_symbol", "cpg", "log2fc", "dbeta", "expr_fdr", "meth_fdr", "correlation_r"), colnames(r$pairs_df)), drop = FALSE]),
+        checksum_input = list(pairs = r$pairs_df[, intersect(c("gene_symbol", "cpg", "log2fc", "delta_M", "expr_fdr", "meth_fdr", "correlation_r"), colnames(r$pairs_df)), drop = FALSE]),
         params = c(list(data_source = input$data_source, cohort = r$label),
                    if (!is.null(r$settings)) stats::setNames(as.list(r$settings$Value), make.names(r$settings$Parameter)) else list(),
                    if (!is.null(sc)) list(n_pairs = sc$n_pairs, n_significant = sc$n_significant, n_canonical = sc$n_canonical, n_supported = sc$n_supported, n_prioritised = sc$n_potential) else list()),
@@ -396,11 +399,12 @@ mcc_ok <- function(result) if (!is.null(result) && isTRUE(result$ok)) result els
 mcc_build_preloaded <- function(input, multi_results) {
   res <- multi_read_registry_table(input$cohort)
   if (!isTRUE(res$ok)) return(list(ok = FALSE, error = res$error))
-  df <- multi_mapping_add_fdr(res$df)
+  df <- res$df
   df$gene_symbol <- df$SYMBOL
   df$cpg <- df$CpG
   df$log2fc <- df$expr_logFC
-  df$dbeta <- df$delta_M
+  ## The preloaded tables hold the M-value difference (delta_M) only - no delta-beta. It keeps its own name.
+  df$delta_beta <- NA_real_
   df$region_fine <- cx_region_fine(df$region)
   df$island_context <- df$island
   df$chr <- NA_character_; df$pos <- NA_real_
@@ -413,6 +417,13 @@ mcc_build_preloaded <- function(input, multi_results) {
   df$transcript_id <- NA_character_; df$strand <- NA_character_; df$tss_distance <- NA_real_
   df$correlation_r <- NA_real_; df$correlation_p <- NA_real_; df$correlation_fdr <- NA_real_; df$correlation_n <- NA_integer_
   df$dataset <- names(MULTI_MAPPING_COHORTS)[MULTI_MAPPING_COHORTS == input$cohort]
+
+  ## Genome-wide significance first: expr_fdr / meth_fdr used by the classifier are the genome-wide values;
+  ## BH over this pre-selected pair table is kept as panel_expr_fdr / panel_meth_fdr (descriptive only).
+  deg <- multi_read_registry_table("Genome-wide DEG lookup - response-driven, by sex (candidates only)")
+  dmp <- multi_read_registry_table("Genome-wide DMP lookup - response-driven, by sex (candidates only)")
+  df <- mcc_join_genome_wide_significance(df, if (isTRUE(deg$ok)) deg$df else NULL, if (isTRUE(dmp$ok)) dmp$df else NULL)
+  df <- multi_mapping_add_fdr(df)
 
   if (length(input$sex) == 1 && input$sex %in% c("female", "male") && "sex" %in% colnames(df)) df <- df[tolower(df$sex) == input$sex, , drop = FALSE]
   if (length(input$region) > 0) df <- df[df$region_fine %in% input$region, , drop = FALSE]
@@ -432,14 +443,10 @@ mcc_build_preloaded <- function(input, multi_results) {
   }
   df$custom <- FALSE
 
-  deg <- multi_read_registry_table("Genome-wide DEG lookup - response-driven, by sex (candidates only)")
-  dmp <- multi_read_registry_table("Genome-wide DMP lookup - response-driven, by sex (candidates only)")
-  df <- mcc_join_genome_wide_significance(df, if (isTRUE(deg$ok)) deg$df else NULL, if (isTRUE(dmp$ok)) dmp$df else NULL)
-
   scored <- mcc_priority_score(df)
   df <- cbind(df, scored[, c("priority_score", "evidence_label")])
 
-  settings <- data.frame(Parameter = c("Data source", "Cohort", "Sex filter", "Region filter", "Expression threshold", "Expression FDR", "Methylation threshold", "Methylation FDR", "Genome-wide DEG/DMP nominal p", "Analyzed at"),
+  settings <- data.frame(Parameter = c("Data source", "Cohort", "Sex filter", "Region filter", "Expression threshold (|log2FC|)", "Expression genome-wide FDR", "Methylation threshold (|\u0394M|)", "Methylation genome-wide FDR", "Genome-wide DEG/DMP nominal p", "Analyzed at"),
                           Value = c("Preloaded (Table42/45)", df$dataset[1] %||% input$cohort, input$sex, paste(input$region, collapse = ", ") %||% "All", input$expr_thresh, input$expr_fdr_thresh, input$meth_thresh, input$meth_fdr_thresh, input$genome_p_thresh %||% 0.05, format(Sys.time())), stringsAsFactors = FALSE)
 
   list(ok = TRUE, error = NULL, pairs_df = df, expr_mat = NULL, meth_mat = NULL, common_samples = NULL,
@@ -525,21 +532,25 @@ mcc_build_live_one <- function(input, expr_mat, meth_mat, sample_ids, multi_data
   if (!isTRUE(ms$ok)) return(list(ok = FALSE, error = ms$error))
 
   ei <- match(df$expr_feature, es$df$feature); mi <- match(df$cpg, ms$df$feature)
-  df$log2fc <- es$df$log2fc[ei]; df$expr_p <- es$df$p[ei]; df$expr_fdr <- es$df$fdr[ei]
-  df$dbeta <- ms$df$dbeta[mi]; df$delta_beta <- ms$df$delta_beta[mi]; df$meth_p <- ms$df$p[mi]; df$meth_fdr <- ms$df$fdr[mi]
+  ## BH over the candidate genes / CpGs only: within-panel, descriptive. Significance uses the genome-wide FDR below.
+  df$log2fc <- es$df$log2fc[ei]; df$expr_p <- es$df$p[ei]; df$panel_expr_fdr <- es$df$fdr[ei]
+  df$delta_M <- ms$df$delta_M[mi]; df$delta_beta <- ms$df$delta_beta[mi]; df$meth_p <- ms$df$p[mi]; df$panel_meth_fdr <- ms$df$fdr[mi]
 
   genome_es <- mcc_expression_stats(expr_sub, grp)
   genome_ms <- mcc_methylation_stats(meth_sub, grp, if (meth_val_type %in% c("beta", "M-value")) meth_val_type else "beta")
   df$genome_expr_p <- NA_real_; df$genome_expr_fdr <- NA_real_; df$genome_expr_logfc <- NA_real_
-  df$genome_meth_p <- NA_real_; df$genome_meth_fdr <- NA_real_; df$genome_meth_dbeta <- NA_real_
+  df$genome_meth_p <- NA_real_; df$genome_meth_fdr <- NA_real_; df$genome_meth_delta_M <- NA_real_; df$genome_meth_delta_beta <- NA_real_
   if (isTRUE(genome_es$ok)) {
     gei <- match(df$expr_feature, genome_es$df$feature)
     df$genome_expr_p <- genome_es$df$p[gei]; df$genome_expr_fdr <- genome_es$df$fdr[gei]; df$genome_expr_logfc <- genome_es$df$log2fc[gei]
   }
   if (isTRUE(genome_ms$ok)) {
     gmi <- match(df$cpg, genome_ms$df$feature)
-    df$genome_meth_p <- genome_ms$df$p[gmi]; df$genome_meth_fdr <- genome_ms$df$fdr[gmi]; df$genome_meth_dbeta <- genome_ms$df$dbeta[gmi]
+    df$genome_meth_p <- genome_ms$df$p[gmi]; df$genome_meth_fdr <- genome_ms$df$fdr[gmi]
+    df$genome_meth_delta_M <- genome_ms$df$delta_M[gmi]; df$genome_meth_delta_beta <- genome_ms$df$delta_beta[gmi]
   }
+  ## FDR across every gene / CpG of the layer; NA (not assessable) if that layer-wide test could not be run
+  df$expr_fdr <- df$genome_expr_fdr; df$meth_fdr <- df$genome_meth_fdr
 
   if (length(input$region) > 0) df <- df[df$region_fine %in% input$region, , drop = FALSE]
   if (identical(input$source, "Custom CpGs") && length(input$custom_cpgs %||% character(0)) > 0) df <- df[df$cpg %in% input$custom_cpgs, , drop = FALSE]
@@ -576,8 +587,8 @@ mcc_build_live_one <- function(input, expr_mat, meth_mat, sample_ids, multi_data
   }
 
   settings <- data.frame(Parameter = c("Data source", "Expression layer", "Methylation layer", "Methylation value type detected", "Design column",
-                                        "Matched samples", "Sex mode", "Correlation method", "Expression threshold", "Expression FDR",
-                                        "Methylation threshold", "Methylation FDR", "Region filter", "Array (annotation)", "Analyzed at"),
+                                        "Matched samples", "Sex mode", "Correlation method", "Expression threshold (|log2FC|)", "Expression genome-wide FDR",
+                                        "Methylation threshold (|\u0394M|)", "Methylation genome-wide FDR", "Region filter", "Array (annotation)", "Analyzed at"),
                           Value = c("Active Multi-Omics Dataset", input$expr_layer, input$meth_layer, meth_val_type, design_col,
                                     length(sample_ids), input$sex, input$cor_method, input$expr_thresh, input$expr_fdr_thresh,
                                     input$meth_thresh, input$meth_fdr_thresh, paste(input$region, collapse = ", ") %||% "All", input$array_type, format(Sys.time())),
