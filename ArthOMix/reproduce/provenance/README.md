@@ -19,8 +19,8 @@ python3 reproduce/provenance/verify_provenance.py --repos <folder with the repo 
 |---|---|---|
 | Byte-identical to a git-tracked output | 56 | MULTIOMICS e3f7223, Research_Q2_TRANSCRIPTOMICS_sexstratified 51aecc7, TRANSCRIPTOMICS 782b258, METHYLOMICS 8364c0c (QC tables) |
 | Byte-identical to a file in Dropbox | 61 | `THESIS_SWETA_28_MAY/Thesis_chapters/Research_Q2/Q3…_COPY` and `COMBINED/INTEGRATED_OMICS` |
-| Derived from a thesis file | 15 | listed below |
-| Not verified | 8 | 7 online-only Dropbox files (same name and size), and multi-omics Table4 candidates, whose full source table is not in the repositories or Dropbox |
+| Derived from a thesis file | 16 | listed below |
+| Not verified | 7 | online-only Dropbox files with the same name and size, not yet hash-checked |
 
 Byte-identical means the SHA-256 of the bundled file equals the source file's (for Git LFS files,
 the LFS object id). Nothing was regenerated.
@@ -53,6 +53,7 @@ the LFS object id). Nothing was regenerated.
 | cross-omics `cross_omics_eQTL_mQTL_*.csv` | within-sex MR FDR and the thesis DMP/DMR evidence written into the existing table (C5orf44, absent from the thesis table, keeps its earlier methylation values) |
 | multi-omics Table22, Table8 | see above |
 | multi-omics Table3 candidates | 106 rows of the thesis genome-wide response screen (Chapter 4, folder 09), values identical |
+| multi-omics Table4 candidates | 3,092 rows of the full response-driven DMP screen (MULTIOMICS e3f7223, `Table4_response_driven_DMP_full.csv`, Git LFS), values identical |
 
 ## Not in the app
 
