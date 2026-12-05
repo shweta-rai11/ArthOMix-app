@@ -39,6 +39,17 @@ reference and are byte-identical to the scripts in the repository or Dropbox fol
 | Chapter 4, integrated analyses (cross-omics evidence, response screen, joint models, SNF, MOFA+) | `INTEGRATED_OMICS_thesis_Dropbox_COMBINED` | folders `01_study_design_and_cohorts` to `27_MOFA_on_susceptibility_panel` in numeric order; each folder's `scripts/` in numeric order |
 | Chapter 4, cross-omics biomarker genes and convergence tests | `CROSSOMICS_thesis_Dropbox_Research_Q4_COPY` | `CROSS_OMICS_BIOMARKERS/SCRIPT/01` to `05`; `MULTIOMICS/SCRIPT/00` to `07` |
 
+The analysis repositories are public:
+
+| Repository | Chapter |
+|---|---|
+| https://github.com/shweta-rai11/Research_Q2_TRANSCRIPTOMICS_sexstratified | 2 (transcriptomics, sex-stratified) |
+| https://github.com/shweta-rai11/TRANSCRIPTOMICS | 2 (earlier transcriptomics stages) |
+| https://github.com/shweta-rai11/METHYLOMICS | 3 (methylomics; `main` holds the thesis-version scripts) |
+| https://github.com/shweta-rai11/MULTIOMICS | 4 (multi-omics response models) |
+| https://github.com/shweta-rai11/INTEGRATED_OMICS | 4 (integrated and cross-omics analyses) |
+| https://github.com/shweta-rai11/ArthOMix-app | the app; release `v1.0.0-thesis` |
+
 `provenance.csv` (column `generating_script`) names the script, inside these folders, that wrote
 each bundled file.
 
