@@ -16,11 +16,27 @@ name: R tests
 # so far have been real test regressions (fixed as found), not workflow or
 # infrastructure problems.
 
+# Every run downloads all Git LFS data (about 3.9 GB), which counts against the repository's
+# monthly LFS bandwidth. Commits that touch only documentation or the reproduce/ record cannot
+# change test results, so they do not start a run; any change to app code, tests, renv.lock or
+# data still does.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "ArthOMix/reproduce/**"
+      - "docs/**"
+      - "ArthOMix/docs/**"
+      - "codebase-analysis-docs/**"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "ArthOMix/reproduce/**"
+      - "docs/**"
+      - "ArthOMix/docs/**"
+      - "codebase-analysis-docs/**"
 
 permissions:
   contents: read
