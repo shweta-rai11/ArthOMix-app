@@ -186,7 +186,7 @@ test_that("cx_bc_relabel() recomputes every *_significant flag from retained raw
   expect_equal(out$n_evidence_layers[1], 4L)
 })
 
-test_that("cx_bc_relabel() eQTL-MR significance: honours the table's own flag, else FDR < 0.05 when an FDR is given, else panel membership", {
+test_that("cx_bc_relabel() eQTL-MR significance: uses the displayed FDR < 0.05 whenever an FDR is given (B-017: a stored flag must not override it), else the stored flag, else panel membership", {
   base <- data.frame(gene = c("A", "B", "C"), in_eQTL_MR_panel = c(TRUE, TRUE, FALSE),
                      DEG_adjP = NA_real_, DMP_fdr_bacon = NA_real_, DMR_fdr = NA_real_, mQTL_MR_pval = NA_real_,
                      stringsAsFactors = FALSE)
@@ -194,7 +194,11 @@ test_that("cx_bc_relabel() eQTL-MR significance: honours the table's own flag, e
   with_fdr <- base; with_fdr$eQTL_MR_FDR <- c(0.01, 0.0528, NA)
   expect_equal(cx_bc_relabel(with_fdr)$eQTL_MR_significant, c(TRUE, FALSE, FALSE))
   with_flag <- with_fdr; with_flag$eQTL_MR_significant <- c(TRUE, TRUE, TRUE)
-  expect_equal(cx_bc_relabel(with_flag)$eQTL_MR_significant, c(TRUE, TRUE, FALSE))
+  ## B-017: FDR 0.0528 with a stored TRUE flag is NOT significant under the on-screen rule FDR < 0.05
+  expect_equal(cx_bc_relabel(with_flag)$eQTL_MR_significant, c(TRUE, FALSE, FALSE))
+  ## the stored flag is used only where the FDR is missing
+  no_fdr <- base; no_fdr$eQTL_MR_FDR <- NA_real_; no_fdr$eQTL_MR_significant <- c(TRUE, FALSE, TRUE)
+  expect_equal(cx_bc_relabel(no_fdr)$eQTL_MR_significant, c(TRUE, FALSE, FALSE))
 })
 
 test_that("cx_bc_relabel() 'fdr' mqtl_sig_basis recomputes a real BH-FDR from mQTL_MR_pval instead of using the raw p-value directly", {

@@ -104,8 +104,18 @@ test_that("methylomics MR + coloc reference tables load", {
 test_that("methylomics diagnostic classifier reference + live panels load", {
   expect_true(!is.null(load_default_diagnostic_ensemble_votes("female")))
   expect_true(!is.null(load_default_diagnostic_ensemble_votes("male")))
-  expect_true(!is.null(load_default_diagnostic_panel_auc("female")))
-  expect_true(!is.null(load_default_diagnostic_perprobe_auc("female")))
+  expect_true(!is.null(load_default_diagnostic_ensemble_votes("all")))
+  ## Thesis Chapter 3 diagnostic designs (Figures 3.18-3.30): every design's tables load, with the
+  ## panel sizes stated in the thesis captions.
+  des <- load_thesis_diagnostic_designs()
+  expect_equal(nrow(des), 13)
+  expected_n <- c(p10_female = 11, p12_female = 4, p9_female = 14, p5_female = 9, p1_male = 54, p11_male = 13,
+                  p9_male = 15, p5_male = 7, p10_pooled = 8, p12_pooled = 4, p9_pooled = 27, p5_pooled = 16, p7_pooled = 17)
+  for (i in seq_len(nrow(des))) {
+    key <- paste(des$design[i], des$stratum[i], sep = "_")
+    expect_false(is.null(load_thesis_diagnostic_auc(des$design[i], des$stratum[i])), info = key)
+    expect_equal(nrow(load_thesis_diagnostic_cpg_auc(des$design[i], des$stratum[i])), unname(expected_n[key]), info = key)
+  }
 
   tt <- load_default_diagnostic_train_test()
   expect_setequal(names(tt), c("internal", "external"))

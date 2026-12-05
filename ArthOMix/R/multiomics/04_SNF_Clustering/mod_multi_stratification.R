@@ -59,8 +59,9 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
     output$source_note <- renderUI({
       d <- sc_dataset()
       if (!isTRUE(d$ok)) return(mi_warn(d$error))
+      presel_now <- mi_preselection_info(d)
       if (!MULTI_SNF_LIVE_AVAILABLE) return(mi_stop("SNFtool is not installed in this deployment - SNF Clustering is unavailable."))
-      tagList(mi_ok(d$provenance),
+      tagList(mi_ok(d$provenance), mi_preselection_warning_ui(presel_now),
               if (!identical(input$data_source, "preloaded")) multi_harmonisation_note(multi_results, n_here = tryCatch(sc_val_raw()$n_shared, error = function(e) NULL)))
     })
 
@@ -268,7 +269,6 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       seed = input$seed %||% 1
     ))
 
-    SFC_RUN_WARN_SECS <- 60 ## typical SNF run is seconds; past this it's likely host contention, not a hang
 
     state <- reactiveValues(result = NULL, stability = NULL, error = NULL, submitted = FALSE, layers_used = NULL, sample_meta = NULL, dataset_label = NULL, started_at = NULL)
 
@@ -282,14 +282,18 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       state$layers_used <- layers
       state$dataset_label <- sc_dataset()$label
       state$sample_meta <- sc_dataset()$sample_meta
+      state$preselection <- mi_preselection_info(sc_dataset())  # B-019
       layers
     }
 
     if (isTRUE(ARTHOMIX_ASYNC_AVAILABLE)) {
-      run_task <- ExtendedTask$new(function(layers, params, carried) promises::future_promise(
-        if (is.null(carried)) sfc_snf_run_with_stability(layers, params) else sfc_carried_run_with_stability(carried, layers, params), seed = TRUE))
+      ## Own process, time limit, cancel and session-end cleanup (R/bg_job.R; B-023/B-027).
+      run_task <- arthomix_bg_task(function(layers, params, carried) {
+        if (is.null(carried)) sfc_snf_run_with_stability(layers, params) else sfc_carried_run_with_stability(carried, layers, params)
+      }, label = "SNF clustering")
+      arthomix_bg_task_cancel_on(input, "cancel_btn", run_task)
       observeEvent(input$run_btn, {
-        validate(need(isTRUE(sc_elig()$ok), sc_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(sc_elig()$ok), sc_elig()$reason))
         layers <- snapshot_inputs()
         p <- sc_params(); carried <- sc_carried()
         session$onFlushed(function() run_task$invoke(layers, p, carried), once = TRUE)
@@ -306,7 +310,7 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       run_running <- reactive(identical(run_task$status(), "running") || isTRUE(state$submitted))
     } else {
       observeEvent(input$run_btn, {
-        validate(need(isTRUE(sc_elig()$ok), sc_elig()$reason))
+        arthomix_notify_validate(need(isTRUE(sc_elig()$ok), sc_elig()$reason))
         showNotification("Running SNF Clustering synchronously - the app will be briefly unresponsive.", type = "message", duration = 5)
         layers <- snapshot_inputs()
         carried <- sc_carried()
@@ -329,17 +333,8 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
 
     output$run_status_ui <- renderUI({
       if (!isTRUE(input$run_btn > 0)) return(NULL)
-      if (isTRUE(run_running())) {
-        elapsed <- if (!is.null(state$started_at)) as.numeric(difftime(Sys.time(), state$started_at, units = "secs")) else 0
-        invalidateLater(if (elapsed > SFC_RUN_WARN_SECS) 5000 else 3000)
-        if (elapsed > SFC_RUN_WARN_SECS) {
-          return(div(class = "empty-note", icon("triangle-exclamation"), sprintf(
-            " Still running after %ds - a typical SNF run finishes in a few seconds, so this is likely server load rather than a stuck run. It will complete and show results here once resources free up; no need to resubmit.",
-            round(elapsed)
-          )))
-        }
-        return(div(class = "empty-note", icon("spinner", class = "fa-spin"), " Running - see the Clusters tab once this finishes."))
-      }
+      ## Elapsed time, the time limit and Cancel are shown by the status line (R/bg_job.R).
+      if (isTRUE(run_running())) return(arthomix_bg_task_status_ui(run_task, ns("cancel_btn"), "Running SNF clustering"))
       if (!is.null(state$error)) return(mi_stop(state$error))
       if (!is.null(state$result)) return(mi_ok("Finished - see Clusters / Stability / Clinical / Features."))
       NULL
@@ -474,7 +469,7 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       req(state$result, state$layers_used)
       sfc_stability_run(state$layers_used, state$result$clusters, state$result$params,
                          n_resamples = input$st_n_resamples %||% 20, subsample_frac = input$st_subsample_frac %||% 0.8, seed = input$st_seed %||% 1)
-    }, ignoreInit = TRUE)
+    })
     output$st_custom_ui <- renderUI({
       stab <- tryCatch(st_custom(), error = function(e) NULL)
       if (is.null(stab)) return(NULL)
@@ -498,7 +493,7 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
     sens <- eventReactive(input$sens_run_btn, {
       req(state$result, state$layers_used)
       sfc_sensitivity_run(state$layers_used, state$result$params, state$result$clusters, seed = 1)
-    }, ignoreInit = TRUE)
+    })
     output$sens_ui <- renderUI({
       s <- tryCatch(sens(), error = function(e) NULL)
       if (is.null(s)) return(NULL)
@@ -525,13 +520,19 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
       if (length(det$categorical) == 0 && length(det$continuous) == 0 && is.null(det$survival)) {
         return(box(width = NULL, title = "Clinical association", status = "primary", solidHeader = FALSE, multi_empty_state("Clinical outcome unavailable for this dataset.")))
       }
+      presel <- state$preselection
       tagList(
-        p(class = "submodule-desc", tags$strong("This is post-hoc evaluation, not model validation"), " - clusters were formed without clinical variables; this checks alignment afterward only."),
-        if (length(det$categorical) > 0) box(width = NULL, title = "Categorical variables (Fisher's exact test)", status = "primary", solidHeader = FALSE,
+        mi_preselection_warning_ui(presel),
+        p(class = "submodule-desc", tags$strong("This is post-hoc evaluation, not model validation"),
+          if (is.null(presel)) " - clusters were formed without clinical variables; this checks alignment afterward only."
+          else " - the clustering algorithm did not see the outcome, but the features it clustered on were chosen with it, so cluster-outcome agreement is expected by construction."),
+        if (length(det$categorical) > 0) box(width = NULL, title = mi_metric_label("Categorical variables (Fisher's exact test)", !is.null(presel)), status = "primary", solidHeader = FALSE,
             checkboxGroupInput(ns("clin_cat_vars"), "Select variable(s) to test", choices = det$categorical, inline = TRUE),
+            mi_preselection_warning_ui(presel),
             uiOutput(ns("clin_cat_ui"))),
-        if (length(det$continuous) > 0) box(width = NULL, title = "Continuous variables (Kruskal-Wallis test)", status = "primary", solidHeader = FALSE,
+        if (length(det$continuous) > 0) box(width = NULL, title = mi_metric_label("Continuous variables (Kruskal-Wallis test)", !is.null(presel)), status = "primary", solidHeader = FALSE,
             checkboxGroupInput(ns("clin_cont_vars"), "Select variable(s) to test", choices = det$continuous, inline = TRUE),
+            mi_preselection_warning_ui(presel),
             uiOutput(ns("clin_cont_ui"))),
         box(width = NULL, title = "Survival", status = "primary", solidHeader = FALSE,
             if (is.null(det$survival) || !requireNamespace("survival", quietly = TRUE)) multi_empty_state("Survival data were not detected for this dataset.")
@@ -669,7 +670,8 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
           sprintf("Dataset: %s", state$dataset_label %||% "-"),
           sfc_summary_lines(res, state$stability),
           sprintf("SNFtool version: %s", tryCatch(as.character(utils::packageVersion("SNFtool")), error = function(e) "unknown")),
-          "Clusters are unsupervised molecular groups; any clinical association reported alongside is post-hoc and not used to choose the cluster count."
+          "Clusters are unsupervised molecular groups; any clinical association reported alongside is post-hoc and not used to choose the cluster count.",
+          if (!is.null(state$preselection)) paste("WARNING:", state$preselection$note)
         ), file.path(tmp, "analysis_summary.md"))
         old_wd <- getwd(); on.exit(setwd(old_wd), add = TRUE)
         setwd(tmp)
@@ -685,7 +687,8 @@ mod_multi_stratification_server <- function(id, multi_dataset = NULL, multi_resu
         drug = d$label,
         params = if (!is.null(state$result)) state$result$params else NULL,
         stability = if (!is.null(state$stability) && isTRUE(state$stability$ok)) state$stability$verdict else NULL,
-        clusters = if (!is.null(state$result)) state$result$clusters else NULL
+        clusters = if (!is.null(state$result)) state$result$clusters else NULL,
+        preselected = mi_is_preselected(d)
       )
     })
 

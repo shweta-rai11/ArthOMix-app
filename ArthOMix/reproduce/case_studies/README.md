@@ -37,3 +37,26 @@ Two ways, both from the ArthOMix app root (the folder containing `global.R`), af
    257 significant.
 6. Choose **Filter to one level of this column** with level `F`: the model is refused because only
    2 of the 12 women are controls.
+
+## Why the September 2026 case study 3 result (HLA-DQA1 + HLA-DQB1) is not reproduced
+
+On 2026-09-08 case study 3 reported two convergent genes, HLA-DQA1 and HLA-DQB1, from CS1's
+sex-adjusted expression table (GSE55457) and CS2's SVA DMP table (GSE71841), with `min_fdr`
+aggregation (run log: `ArthOMix_CaseStudy_RunLog_template.md` at commit 4766344; code at tag
+`paper-case-studies-freeze-20260908`). The current scripts find no convergent HLA gene after sex
+adjustment. The cause is the expression input, not the integration step:
+
+| Gene (sex-adjusted) | Sept 2026: probe-level table | Now: gene-level (probes collapsed) | Methylation, both runs |
+|---|---|---|---|
+| HLA-DQA1 | log2FC 1.72, FDR 0.028 | log2FC 1.22, FDR 0.12 | Δβ −0.37, FDR 0.014 |
+| HLA-DQB1 | log2FC 1.61, FDR 0.024 | log2FC 0.38, FDR 0.46 | Δβ +0.21, FDR 0.030 |
+
+- In September the expression table was probe-level: GPL96 has 10 probes for HLA-DQB1 (8 are
+  cross-hybridising `_x_at` probes) and the join kept one of them. The application now collapses
+  probes to one value per gene (from `GPL96_probe_to_gene_annotation.csv`) before testing; at gene
+  level neither HLA gene is significant after sex adjustment.
+- The methylation values are identical in both runs, and both genes pass the old (|Δβ| ≥ 0.10)
+  and new (≥ 0.02) methylation thresholds, so the threshold change is not the cause.
+- Conclusion: the September convergence depended on which probe represented each gene and does
+  not survive gene-level summarisation. Figures from `output/cs1_de_sex_adjusted.csv` and
+  `output/cs3_results.rds` (`run2|min_fdr`); September values from the run log.

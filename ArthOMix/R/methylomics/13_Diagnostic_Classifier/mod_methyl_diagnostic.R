@@ -31,12 +31,9 @@ dxm_load_wgcna_for_sex <- function(sex_sel) {
   if (length(parts) == 0) NULL else do.call(rbind, parts)
 }
 
+## The thesis panel for the stratum; "all" is the combined-cohort panel (thesis Figures 3.26 and 3.27).
 dxm_load_fs_votes_for_sex <- function(sex_sel) {
-  if (!identical(sex_sel, "all")) return(tryCatch(load_default_diagnostic_ensemble_votes(sex_sel), error = function(e) NULL))
-  parts <- Filter(Negate(is.null), lapply(c("female", "male"), function(s) tryCatch(load_default_diagnostic_ensemble_votes(s), error = function(e) NULL)))
-  if (length(parts) == 0) return(NULL)
-  tbl <- do.call(rbind, parts)
-  tbl[order(-tbl$n_votes), ][!duplicated(tbl$cpg), ]
+  tryCatch(load_default_diagnostic_ensemble_votes(if (identical(sex_sel, "all")) "all" else sex_sel), error = function(e) NULL)
 }
 
 DXM_POS <- "Class1"
@@ -272,16 +269,38 @@ dxm_calibration <- function(y, prob, bins = 10) {
        intercept = if (!is.null(fit)) unname(stats::coef(fit)[1]) else NA_real_)
 }
 
-dxm_overfitting_note <- function(train_auc, cv_auc, test_auc, test_label = "independent test") {
+## B-012: train-vs-test comparison. Uses the test AUC's 95% CI and the test-set size, and never reports
+## "no strong evidence of overfitting" when the test set is too small (< 30) or the CI too wide (> 0.2).
+dxm_overfitting_note <- function(train_auc, cv_auc, test_auc, test_label = "independent test",
+                                 test_ci_lo = NA_real_, test_ci_hi = NA_real_, n_test = NA_integer_) {
   if (is.na(train_auc) || is.na(test_auc)) return("Not enough completed evaluations yet to assess overfitting.")
   gap <- train_auc - test_auc
-  if (gap > 0.15) {
-    sprintf("Training discrimination (AUC = %.3f) is substantially higher than %s discrimination (AUC = %.3f), suggesting possible overfitting or limited generalization to new samples.", train_auc, test_label, test_auc)
-  } else if (!is.na(cv_auc) && (train_auc - cv_auc) > 0.15) {
-    sprintf("Training discrimination (AUC = %.3f) is substantially higher than cross-validated discrimination (AUC = %.3f), suggesting the model may be fitting noise in the training split.", train_auc, cv_auc)
-  } else {
-    sprintf("Training (AUC = %.3f) and %s (AUC = %.3f) discrimination are broadly consistent, with no strong evidence of overfitting in this comparison.", train_auc, test_label, test_auc)
+  have_ci <- is.finite(test_ci_lo) && is.finite(test_ci_hi)
+  if (have_ci && test_ci_lo <= 0.5) {
+    return(sprintf("The %s AUC (%.3f, 95%% CI %.2f\u2013%.2f) is not distinguishable from chance, so the training AUC of %.3f is not supported by held-out data. Treat this model as unvalidated.",
+                   test_label, test_auc, test_ci_lo, test_ci_hi, train_auc))
   }
+  if (gap >= 0.10) {
+    return(sprintf("Training discrimination (AUC = %.3f) is substantially higher than %s discrimination (AUC = %.3f), suggesting likely optimism/overfitting or limited generalization to new samples.", train_auc, test_label, test_auc))
+  }
+  if (!is.na(cv_auc) && (train_auc - cv_auc) >= 0.10) {
+    return(sprintf("Training discrimination (AUC = %.3f) is substantially higher than cross-validated discrimination (AUC = %.3f), suggesting the model may be fitting noise in the training split.", train_auc, cv_auc))
+  }
+  if (gap >= 0.05) {
+    return(sprintf("Training discrimination (AUC = %.3f) is moderately higher than %s discrimination (AUC = %.3f); some optimism is likely.", train_auc, test_label, test_auc))
+  }
+  small_n <- is.finite(n_test) && n_test < 30
+  wide_ci <- have_ci && (test_ci_hi - test_ci_lo) > 0.2
+  if (small_n || wide_ci) {
+    return(sprintf("Training (AUC = %.3f) and %s (AUC = %.3f) discrimination are similar, but the test set is too small to judge overfitting (%s).",
+                   train_auc, test_label, test_auc,
+                   paste(c(if (small_n) sprintf("n = %d", as.integer(n_test)), if (wide_ci) sprintf("95%% CI width %.2f", test_ci_hi - test_ci_lo)), collapse = ", ")))
+  }
+  if (!have_ci || !is.finite(n_test)) {
+    return(sprintf("Training (AUC = %.3f) and %s (AUC = %.3f) discrimination are similar; the size of the test set and the precision of its AUC were not available, so this does not rule out overfitting.", train_auc, test_label, test_auc))
+  }
+  sprintf("Training (AUC = %.3f) and %s (AUC = %.3f) discrimination are broadly consistent, with no strong evidence of overfitting in this comparison (n = %d, 95%% CI %.2f\u2013%.2f).",
+          train_auc, test_label, test_auc, as.integer(n_test), test_ci_lo, test_ci_hi)
 }
 
 DXM_MAX_CANDIDATE_CPGS <- 200
@@ -629,7 +648,7 @@ dxm_render_model_panel <- function(mid, spec, ns, input, dxm, feat, ms, headline
         valueBox(ms$test_internal_metrics$n, "Test N", icon = icon("users"), color = "teal", width = 3)
       ),
       h5("Test Internal Data"), DT::dataTableOutput(ns(paste0(mid, "_test_metrics_table"))),
-      hr(), p(class = "submodule-desc", dxm_overfitting_note(ms$train_metrics$auc, ms$cv_roc$mean_auc, ms$test_internal_metrics$auc, test_label = "internal validation")))))
+      hr(), p(class = "submodule-desc", dxm_overfitting_note(ms$train_metrics$auc, ms$cv_roc$mean_auc, ms$test_internal_metrics$auc, test_label = "internal validation", test_ci_lo = ms$test_internal_metrics$auc_ci_lo, test_ci_hi = ms$test_internal_metrics$auc_ci_hi, n_test = ms$test_internal_metrics$n)))))
 
     out <- c(out, list(box(width = 12, status = "primary", solidHeader = TRUE, title = "ROC / AUC",
       actionButton(ns(paste0(mid, "_roc_btn")), "Generate ROC/AUC", icon = icon("chart-area"), class = "btn-primary"),
@@ -886,7 +905,7 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
           conditionalPanel(sprintf("input['%s'] == 'preloaded'", ns("data_mode")),
             if (METH_DIAG_DATA_AVAILABLE) tagList(
               radioButtons(ns("sex_stratum"), "Sex stratum", choices = c("All samples" = "all", "Female" = "female", "Male" = "male"), selected = "female", inline = TRUE),
-              helpText("Female/Male match script09's own sex-stratified panels; All samples combines both.")
+              helpText("Female/Male/All samples match the thesis Chapter 3 diagnostic panels for women, men and the combined cohort.")
             ) else p(class = "text-muted", "The preloaded diagnostic train/test data isn't available in this deployment - switch to Upload Data instead.")
           ),
           conditionalPanel(sprintf("input['%s'] == 'upload'", ns("data_mode")),
@@ -936,20 +955,20 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
     observeEvent(input$validate_btn, {
       mode <- input$data_mode %||% "preloaded"
       ref_lab <- trimws(input$ref_level %||% "Control"); comp_lab <- trimws(input$comp_level %||% "RA")
-      validate(need(nzchar(ref_lab) && nzchar(comp_lab) && !identical(ref_lab, comp_lab), "Enter two distinct, non-empty reference and comparison class labels."))
+      arthomix_notify_validate(need(nzchar(ref_lab) && nzchar(comp_lab) && !identical(ref_lab, comp_lab), "Enter two distinct, non-empty reference and comparison class labels."))
       seed <- input$dxm_seed %||% 42
       train_frac <- input$train_frac %||% 0.75
 
       if (identical(mode, "preloaded")) {
-        validate(need(METH_DIAG_DATA_AVAILABLE, "The preloaded diagnostic train/test data isn't available in this deployment - switch to Upload Data instead."))
+        arthomix_notify_validate(need(METH_DIAG_DATA_AVAILABLE, "The preloaded diagnostic train/test data isn't available in this deployment - switch to Upload Data instead."))
         dd <- load_default_diagnostic_train_test()
-        validate(need(!is.null(dd), "Could not load the preloaded diagnostic train/test data."))
+        arthomix_notify_validate(need(!is.null(dd), "Could not load the preloaded diagnostic train/test data."))
         sex_sel <- input$sex_stratum %||% "female"
         sex_code <- switch(sex_sel, male = "M", female = "F", NA_character_)
         internal <- dd$internal
         sex_keep <- if (is.na(sex_code)) rep(TRUE, nrow(internal$pheno)) else internal$pheno$sex == sex_code
         keep <- sex_keep & internal$pheno$group %in% c(ref_lab, comp_lab)
-        validate(need(sum(keep) > 20, "Fewer than 20 samples match this sex stratum and class labels - check the reference/comparison class labels (default: Control / RA)."))
+        arthomix_notify_validate(need(sum(keep) > 20, "Fewer than 20 samples match this sex stratum and class labels - check the reference/comparison class labels (default: Control / RA)."))
         beta_sub <- internal$beta[, keep, drop = FALSE]
         pheno_sub <- internal$pheno[keep, , drop = FALSE]
         y_all <- factor(ifelse(pheno_sub$group == comp_lab, DXM_POS, DXM_NEG), levels = c(DXM_NEG, DXM_POS))
@@ -964,35 +983,35 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
       } else {
         req(input$upload_matrix, input$upload_sheet)
         pm <- methyl_parse_matrix(input$upload_matrix$datapath, input$upload_matrix$name)
-        validate(need(isTRUE(pm$ok), pm$error %||% "Could not parse the uploaded methylation matrix."))
+        arthomix_notify_validate(need(isTRUE(pm$ok), pm$error %||% "Could not parse the uploaded methylation matrix."))
         ps <- methyl_parse_sample_sheet(input$upload_sheet$datapath, input$upload_sheet$name)
-        validate(need(isTRUE(ps$ok), ps$error %||% "Could not parse the uploaded sample sheet."))
+        arthomix_notify_validate(need(isTRUE(ps$ok), ps$error %||% "Could not parse the uploaded sample sheet."))
         mat <- pm$mat; sheet <- ps$df
         sample_ids <- methyl_sheet_sample_ids(sheet, colnames(mat))
         common <- intersect(colnames(mat), sample_ids)
-        validate(need(length(common) >= 10, "Fewer than 10 samples matched between the uploaded matrix and sample sheet."))
+        arthomix_notify_validate(need(length(common) >= 10, "Fewer than 10 samples matched between the uploaded matrix and sample sheet."))
         mat <- mat[, common, drop = FALSE]; sheet <- sheet[match(common, sample_ids), , drop = FALSE]
         pheno_col <- input$upload_pheno_col
-        validate(need(!is.null(pheno_col) && nzchar(pheno_col) && pheno_col %in% colnames(sheet), "Select a phenotype/class column from the uploaded sample sheet."))
+        arthomix_notify_validate(need(!is.null(pheno_col) && nzchar(pheno_col) && pheno_col %in% colnames(sheet), "Select a phenotype/class column from the uploaded sample sheet."))
         grp_raw <- trimws(as.character(sheet[[pheno_col]]))
-        validate(need(all(c(ref_lab, comp_lab) %in% grp_raw), "The chosen reference/comparison labels were not both found in the phenotype column - check spelling/case."))
+        arthomix_notify_validate(need(all(c(ref_lab, comp_lab) %in% grp_raw), "The chosen reference/comparison labels were not both found in the phenotype column - check spelling/case."))
         sex_sel <- input$upload_sex_stratum %||% "all"
         sex_keep <- rep(TRUE, nrow(sheet))
         if (!identical(sex_sel, "all")) {
           sex_col <- input$upload_sex_col
-          validate(need(!is.null(sex_col) && nzchar(sex_col) && sex_col %in% colnames(sheet),
+          arthomix_notify_validate(need(!is.null(sex_col) && nzchar(sex_col) && sex_col %in% colnames(sheet),
                         "Select a sex column from the uploaded sample sheet to filter by Female/Male, or choose \"All samples\"."))
           sex_norm <- dxm_normalize_sex(sheet[[sex_col]])
           target <- if (identical(sex_sel, "male")) "M" else "F"
           sex_keep <- !is.na(sex_norm) & sex_norm == target
-          validate(need(sum(sex_keep) > 0, sprintf("No samples matched sex = %s in the selected sex column.", dxm_sex_label(sex_sel))))
+          arthomix_notify_validate(need(sum(sex_keep) > 0, sprintf("No samples matched sex = %s in the selected sex column.", dxm_sex_label(sex_sel))))
         }
         keep <- sex_keep & (grp_raw %in% c(ref_lab, comp_lab))
         mat <- mat[, keep, drop = FALSE]; grp_raw <- grp_raw[keep]
-        validate(need(sum(duplicated(rownames(mat))) == 0, "Uploaded matrix has duplicated CpG IDs."))
+        arthomix_notify_validate(need(sum(duplicated(rownames(mat))) == 0, "Uploaded matrix has duplicated CpG IDs."))
         m_vals <- if (identical(input$upload_scale, "m")) mat else dxm_beta_to_m(mat)
         y_all <- factor(ifelse(grp_raw == comp_lab, DXM_POS, DXM_NEG), levels = c(DXM_NEG, DXM_POS))
-        validate(need(min(table(y_all)) >= 6, "Fewer than 6 samples in the smaller class - not enough to fit or validate a classifier."))
+        arthomix_notify_validate(need(min(table(y_all)) >= 6, "Fewer than 6 samples in the smaller class - not enough to fit or validate a classifier."))
         set.seed(seed)
         train_idx <- caret::createDataPartition(y_all, p = train_frac, list = FALSE)[, 1]
         Xm <- as.data.frame(t(m_vals))
@@ -1036,7 +1055,10 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
           ),
           conditionalPanel(sprintf("input['%s'] == 'featureselection'", ns("feature_source")),
             if (identical(dxm$mode, "preloaded")) tagList(
-              numericInput(ns("fs_min_votes"), "Minimum selection-method votes (of 3)", value = 2, min = 1, max = 3, step = 1),
+              numericInput(ns("fs_min_votes"), "Minimum selection-method votes (of 3)",
+                           ## Thesis Chapter 3 designs: all three selectors for women and the combined cohort
+                           ## (Figures 3.18, 3.26); at least two for men, where no CpG had all three (Figure 3.22).
+                           value = if (identical(dxm$sex, "male")) 2 else 3, min = 2, max = 3, step = 1),
               numericInput(ns("fs_top_n"), "Number of top CpGs (0 = all)", value = 0, min = 0, step = 1)
             ) else fileInput(ns("fs_upload"), "Feature Selection RDS export (from that module's own \"Save Model as RDS\" download)"),
             actionButton(ns("fs_load_btn"), "Load Feature-Selection Features", icon = icon("download"), class = "btn-primary btn-sm")
@@ -1066,10 +1088,10 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
       dxm$leakage_safe <- FALSE
       if (identical(dxm$mode, "preloaded")) {
         mt <- dxm_load_wgcna_for_sex(dxm$sex)
-        validate(need(!is.null(mt), "Published WGCNA module assignment isn't available in this deployment."))
+        arthomix_notify_validate(need(!is.null(mt), "Published WGCNA module assignment isn't available in this deployment."))
         cpg_col <- intersect(c("cpg", "CpG", "probe", "ID"), colnames(mt))[1]
         mod_col <- intersect(c("module", "Module", "color"), colnames(mt))[1]
-        validate(need(!is.na(cpg_col), "Unexpected WGCNA module-assignment table format (no cpg/CpG/probe/ID column)."))
+        arthomix_notify_validate(need(!is.na(cpg_col), "Unexpected WGCNA module-assignment table format (no cpg/CpG/probe/ID column)."))
         sub <- mt
         if (!is.na(mod_col) && !is.null(input$wgcna_module) && !identical(input$wgcna_module, "__all__")) sub <- mt[mt[[mod_col]] == input$wgcna_module, , drop = FALSE]
         cpgs <- intersect(as.character(sub[[cpg_col]]), dxm$all_cpgs)
@@ -1078,14 +1100,14 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
       } else {
         req(input$wgcna_upload)
         up <- tryCatch(as.data.frame(data.table::fread(input$wgcna_upload$datapath, showProgress = FALSE)), error = function(e) NULL)
-        validate(need(!is.null(up), "Could not parse the uploaded WGCNA CSV."))
+        arthomix_notify_validate(need(!is.null(up), "Could not parse the uploaded WGCNA CSV."))
         cpg_col <- intersect(c("cpg", "CpG", "probe", "ID"), colnames(up))[1]
-        validate(need(!is.na(cpg_col), "Uploaded WGCNA CSV must have a cpg/CpG/probe/ID column."))
+        arthomix_notify_validate(need(!is.na(cpg_col), "Uploaded WGCNA CSV must have a cpg/CpG/probe/ID column."))
         cpgs <- intersect(as.character(up[[cpg_col]]), dxm$all_cpgs)
         src_tbl <- up[as.character(up[[cpg_col]]) %in% cpgs, , drop = FALSE]
         names(src_tbl)[names(src_tbl) == cpg_col] <- "cpg"
       }
-      validate(need(length(cpgs) > 0, "None of the WGCNA-derived CpGs are present in the active training data."))
+      arthomix_notify_validate(need(length(cpgs) > 0, "None of the WGCNA-derived CpGs are present in the active training data."))
       n_top <- input$wgcna_top_n %||% 0
       if (isTRUE(n_top > 0)) cpgs <- utils::head(cpgs, n_top)
       feat$source <- "wgcna"; feat$table <- src_tbl[match(cpgs, src_tbl$cpg), , drop = FALSE]; feat$selected <- cpgs
@@ -1097,7 +1119,7 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
       dxm$leakage_safe <- FALSE
       if (identical(dxm$mode, "preloaded")) {
         tbl <- dxm_load_fs_votes_for_sex(dxm$sex)
-        validate(need(!is.null(tbl), "Published Feature Selection ensemble-vote table isn't available in this deployment."))
+        arthomix_notify_validate(need(!is.null(tbl), "Published Feature Selection ensemble-vote table isn't available in this deployment."))
         min_votes <- input$fs_min_votes %||% 2
         sub <- tbl[tbl$n_votes >= min_votes, , drop = FALSE]
         cpgs <- intersect(as.character(sub$cpg), dxm$all_cpgs)
@@ -1106,7 +1128,7 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
         req(input$fs_upload)
         loaded <- safe_read_rds(input$fs_upload$datapath)
         obj <- if (isTRUE(loaded$ok)) loaded$value else NULL
-        validate(need(!is.null(obj) && identical(obj$module, "mod_methyl_featureselection"), loaded$error %||% "Upload a Feature Selection RDS export (from that module's own \"Save Model as RDS\" download)."))
+        arthomix_notify_validate(need(!is.null(obj) && identical(obj$module, "mod_methyl_featureselection"), loaded$error %||% "Upload a Feature Selection RDS export (from that module's own \"Save Model as RDS\" download)."))
         panel_ids <- as.character(obj$final_panel$cpg_ids %||% character(0))
         cpgs <- intersect(panel_ids, dxm$all_cpgs)
         src_tbl <- data.frame(cpg = cpgs)
@@ -1120,7 +1142,7 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
           }
         }
       }
-      validate(need(length(cpgs) > 0, "None of the Feature-Selection-derived CpGs are present in the active training data."))
+      arthomix_notify_validate(need(length(cpgs) > 0, "None of the Feature-Selection-derived CpGs are present in the active training data."))
       n_top <- input$fs_top_n %||% 0
       if (isTRUE(n_top > 0)) cpgs <- utils::head(cpgs, n_top)
       feat$source <- "featureselection"; feat$table <- src_tbl[match(cpgs, src_tbl$cpg), , drop = FALSE]; feat$selected <- cpgs
@@ -1133,16 +1155,16 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
       is_txt <- grepl("\\.txt$", input$panel_upload$name, ignore.case = TRUE)
       if (is_txt) {
         pl <- methyl_parse_probe_list(input$panel_upload$datapath, input$panel_upload$name)
-        validate(need(isTRUE(pl$ok), pl$error %||% "Could not parse the uploaded panel file."))
+        arthomix_notify_validate(need(isTRUE(pl$ok), pl$error %||% "Could not parse the uploaded panel file."))
         ids <- pl$ids
       } else {
         up <- tryCatch(as.data.frame(data.table::fread(input$panel_upload$datapath, showProgress = FALSE)), error = function(e) NULL)
-        validate(need(!is.null(up), "Could not parse the uploaded panel file."))
+        arthomix_notify_validate(need(!is.null(up), "Could not parse the uploaded panel file."))
         cpg_col <- intersect(c("cpg", "CpG", "probe", "probe_id", "feature", "ID"), colnames(up))[1]
         ids <- if (!is.na(cpg_col)) as.character(up[[cpg_col]]) else as.character(up[[1]])
       }
       cpgs <- intersect(ids, dxm$all_cpgs)
-      validate(need(length(cpgs) > 0, "None of the uploaded panel's CpG IDs are present in the active training data."))
+      arthomix_notify_validate(need(length(cpgs) > 0, "None of the uploaded panel's CpG IDs are present in the active training data."))
       feat$source <- "uploaded"; feat$table <- data.frame(cpg = cpgs); feat$selected <- cpgs
       showNotification(sprintf("Loaded %d CpG(s) from the uploaded panel.", length(cpgs)), type = "message")
     })
@@ -1151,7 +1173,7 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
       req(dxm$validated)
       dxm$leakage_safe <- FALSE
       cpgs <- intersect(input$manual_cpg_select, dxm$all_cpgs)
-      validate(need(length(cpgs) > 0, "Select at least one CpG present in the active training data."))
+      arthomix_notify_validate(need(length(cpgs) > 0, "Select at least one CpG present in the active training data."))
       feat$source <- "manual"; feat$table <- data.frame(cpg = cpgs); feat$selected <- cpgs
       showNotification(sprintf("Loaded %d manually selected CpG(s).", length(cpgs)), type = "message")
     })
@@ -1253,7 +1275,7 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
       req(dxm$validated)
       mid <- input$run_model_choice %||% names(DXM_MODEL_SPECS)[1]
       spec <- DXM_MODEL_SPECS[[mid]]
-      validate(need(!is.null(spec), "Unknown model selected."))
+      arthomix_notify_validate(need(!is.null(spec), "Unknown model selected."))
       ok <- dxm_do_run_model(mid, spec, input, dxm, feat, model_states[[mid]])
       if (isTRUE(ok)) updateTabsetPanel(session, "main_tabs", selected = spec$label)
     })
@@ -1297,7 +1319,7 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
 
     observeEvent(input$compare_roc_btn, {
       sel <- input$compare_select
-      validate(need(length(sel) > 0, "Select at least one run to compare."))
+      arthomix_notify_validate(need(length(sel) > 0, "Select at least one run to compare."))
       all_runs <- shiny::reactiveValuesToList(runs)
       bundles <- stats::setNames(lapply(sel, function(k) switch(input$compare_curve,
                     test = all_runs[[k]]$test_internal_roc, train = all_runs[[k]]$train_roc, cv = all_runs[[k]]$cv_roc$overall)),

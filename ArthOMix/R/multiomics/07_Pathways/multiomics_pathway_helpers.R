@@ -36,12 +36,52 @@ MP_PRELOADED_COHORTS <- c(
   "Response (drug-pooled)" = "Gene <-> CpG mapping - response (drug-pooled)"
 )
 
+## The stored DIABLO panel of a preloaded cohort as a candidate pool (same columns as
+## mcc_candidate_pool()). Used when this session has no live DIABLO/SNF results: the "preloaded
+## candidate panel" used to be built only from live results, so in a new session it was always
+## empty and Run did nothing (B-025). These panels are exploratory: each row keeps its
+## biomarker_status, and the features were selected on the same patients' outcomes (B-019).
+mp_stored_panel_pool <- function(cohort_label, sex = character(0), custom_genes = character(0), custom_cpgs = character(0)) {
+  panel_label <- MCC_PRELOADED_DIABLO_PANEL[[cohort_label]] %||% NULL
+  if (is.null(panel_label)) return(list(ok = FALSE, df = NULL, note = "No stored candidate panel for this cohort."))
+  r <- multi_read_registry_table(panel_label)
+  if (!isTRUE(r$ok) || is.null(r$df) || nrow(r$df) == 0) return(list(ok = FALSE, df = NULL, note = "The stored candidate panel for this cohort is not available in this deployment."))
+  pan <- r$df
+  if (length(sex) == 1 && sex %in% c("female", "male") && "sex" %in% colnames(pan)) pan <- pan[tolower(pan$sex) == sex, , drop = FALSE]
+  if (nrow(pan) == 0) return(list(ok = FALSE, df = NULL, note = "The stored candidate panel has no features for this sex."))
+  feats <- unique(c(as.character(pan$feature), custom_genes, custom_cpgs))
+  base <- data.frame(feature = feats, stringsAsFactors = FALSE)
+  idx <- match(base$feature, pan$feature)
+  om <- tolower(as.character(pan$omics[idx]))
+  base$omics <- ifelse(grepl("methyl|cpg", om), "Methylomics", ifelse(grepl("transcript|gene|expr", om), "Transcriptomics", NA_character_))
+  base$diablo <- !is.na(idx); base$joint <- !is.na(idx); base$snf <- FALSE
+  base$custom <- base$feature %in% c(custom_genes, custom_cpgs)
+  base$selection_frequency <- NA_real_; base$stability_category <- NA_character_
+  base$biomarker_status <- if ("biomarker_status" %in% colnames(pan)) as.character(pan$biomarker_status[idx]) else NA_character_
+  base$id_type <- vapply(base$feature, function(f) mcc_detect_id_type(f), character(1))
+  base$omics[is.na(base$omics) & base$id_type == "Illumina CpG probe ID"] <- "Methylomics"
+  base$omics[is.na(base$omics) & base$id_type %in% c("Ensembl Gene ID", "Entrez ID", "Gene symbol")] <- "Transcriptomics"
+  status <- unique(stats::na.omit(base$biomarker_status))
+  list(ok = TRUE, df = base, from_stored_panel = TRUE,
+       note = sprintf("Stored DIABLO panel for this cohort (%d features%s; status: %s). Exploratory: selected on the same patients' outcomes, so pathway results describe the panel, not a validated signature.",
+                      sum(base$diablo), if (length(sex) == 1 && nzchar(sex)) paste0(", ", sex) else "",
+                      if (length(status)) paste(status, collapse = ", ") else "not recorded"))
+}
+
 mp_build_preloaded_input <- function(multi_results, multi_dataset, expr_layer, meth_layer, cohort_label, sex,
                                       custom_genes = character(0), custom_cpgs = character(0)) {
-  pool <- mcc_candidate_pool(multi_results, multi_dataset, expr_layer, meth_layer, custom_genes, custom_cpgs)
+  pool <- tryCatch(mcc_candidate_pool(multi_results, multi_dataset, expr_layer, meth_layer, character(0), character(0)),
+                   error = function(e) list(ok = FALSE))
+  stored <- NULL
+  if (isTRUE(pool$ok)) {
+    pool <- mcc_candidate_pool(multi_results, multi_dataset, expr_layer, meth_layer, custom_genes, custom_cpgs)
+  } else {
+    stored <- mp_stored_panel_pool(cohort_label, sex, custom_genes, custom_cpgs)
+    pool <- if (isTRUE(stored$ok)) stored else mcc_candidate_pool(multi_results, multi_dataset, expr_layer, meth_layer, custom_genes, custom_cpgs)
+  }
   if (!isTRUE(pool$ok)) return(list(ok = FALSE, df = NULL, error = pool$note %||% "No candidate biomarkers available - run Biomarker Discovery and/or Patient Stratification first, or supply custom genes/CpGs below."))
   df <- pool$df
-  df$evidence_source <- ifelse(df$diablo & df$snf, "DIABLO + SNF", ifelse(df$diablo, "DIABLO", ifelse(df$snf, "SNF", "Custom")))
+  df$evidence_source <- ifelse(df$diablo & df$snf, "DIABLO + SNF", ifelse(df$diablo, if (isTRUE(pool$from_stored_panel)) "DIABLO (stored panel)" else "DIABLO", ifelse(df$snf, "SNF", "Custom")))
 
   reg <- multi_read_registry_table(cohort_label)
   df$gene_symbol <- NA_character_; df$expr_logFC <- NA_real_; df$expr_p <- NA_real_; df$expr_direction <- NA_character_
@@ -87,7 +127,16 @@ mp_build_preloaded_input <- function(multi_results, multi_dataset, expr_layer, m
     source_detail <- sprintf("%s candidate feature(s); %s matched to a precomputed effect size in \"%s\".",
                               nrow(df), sum(gene_hit | cpg_hit), names(MP_PRELOADED_COHORTS)[MP_PRELOADED_COHORTS == cohort_label])
   }
-  list(ok = TRUE, df = df, source = "preloaded", source_detail = source_detail)
+  if (isTRUE(pool$from_stored_panel)) source_detail <- paste(pool$note, source_detail)
+  list(ok = TRUE, df = df, source = "preloaded", source_detail = source_detail, from_stored_panel = isTRUE(pool$from_stored_panel))
+}
+
+## Methylation array of the CpGs being tested, for gometh: EPIC when the matrix has more probes
+## than a 450K array can (485,577), or for the preloaded cohort (866,297 raw EPIC probes).
+mp_guess_array_type <- function(data_source, n_cpgs = NA_integer_) {
+  if (identical(data_source, "preloaded")) return("EPIC")
+  if (is.finite(n_cpgs) && n_cpgs > 485577) return("EPIC")
+  "450K"
 }
 
 MP_UPLOAD_NA_STRINGS <- c("NA", "", "NaN", "null", "NULL", "#N/A")

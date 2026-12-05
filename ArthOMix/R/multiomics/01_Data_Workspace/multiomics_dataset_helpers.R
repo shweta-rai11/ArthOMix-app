@@ -519,7 +519,8 @@ multi_mofa_ensure_python <- function() {
 
 multi_live_run_mofa <- function(mat_list, num_factors = 10, seed = 1, convergence_mode = c("fast", "medium", "slow")) {
   convergence_mode <- match.arg(convergence_mode)
-  if (!MULTI_MOFA_AVAILABLE) return(list(ok = FALSE, model = NULL, error = "MOFA2 is not installed in this deployment."))
+  ## Checked here, not via global.R's MULTI_MOFA_AVAILABLE: this runs in a background process that does not load global.R.
+  if (!requireNamespace("MOFA2", quietly = TRUE)) return(list(ok = FALSE, model = NULL, error = "MOFA2 is not installed in this deployment."))
   py <- multi_mofa_ensure_python()
   if (!isTRUE(py$ok)) return(list(ok = FALSE, model = NULL, error = py$error))
   mat_list <- Filter(Negate(is.null), mat_list)
@@ -628,7 +629,10 @@ multi_geo_layer_fetch <- function(accession) {
   }
   acc <- toupper(trimws(accession %||% ""))
   if (!grepl("^GSE[0-9]+$", acc)) return(list(ok = FALSE, error = "Enter a valid GEO Series accession, e.g. GSE12345."))
-  gset <- tryCatch(suppressMessages(GEOquery::getGEO(acc, GSEMatrix = TRUE)), error = function(e) e)
+  ## Longer download timeout and a per-process download cache (B-007); this runs in a background process.
+  options(timeout = max(300, getOption("timeout", 60)))
+  destdir <- file.path(tempdir(), "arthomix_geo_cache"); dir.create(destdir, showWarnings = FALSE, recursive = TRUE)
+  gset <- tryCatch(suppressMessages(GEOquery::getGEO(acc, GSEMatrix = TRUE, destdir = destdir)), error = function(e) e)
   if (inherits(gset, "error") || !is.list(gset) || length(gset) == 0) {
     return(list(ok = FALSE, error = sprintf("Could not fetch %s from GEO - check the accession is a Series (GSExxxxx), not a Sample (GSM) or Platform (GPL) ID.", acc)))
   }

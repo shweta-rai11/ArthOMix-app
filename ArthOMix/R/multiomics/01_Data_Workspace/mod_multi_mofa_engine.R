@@ -65,9 +65,11 @@ mod_multi_mofa_engine_server <- function(id, live_state, multi_results = NULL) {
     }
 
     if (isTRUE(ARTHOMIX_ASYNC_AVAILABLE)) {
-      mofa_task <- ExtendedTask$new(function(mats, num_factors, seed, convergence) {
-        promises::future_promise(multi_live_run_mofa(mats, num_factors = num_factors, seed = seed, convergence_mode = convergence), seed = TRUE)
-      })
+      ## Own process, time limit, cancel and session-end cleanup (R/bg_job.R; B-021).
+      mofa_task <- arthomix_bg_task(function(mats, num_factors, seed, convergence) {
+        multi_live_run_mofa(mats, num_factors = num_factors, seed = seed, convergence_mode = convergence)
+      }, label = "MOFA training")
+      arthomix_bg_task_cancel_on(input, "mofa_cancel_btn", mofa_task)
       observeEvent(input$train_btn, {
         req(MULTI_MOFA_AVAILABLE, live_state$mats)
         model_state$error <- NULL
@@ -87,7 +89,7 @@ mod_multi_mofa_engine_server <- function(id, live_state, multi_results = NULL) {
       })
       output$train_status_ui <- renderUI({
         st <- mofa_task$status()
-        if (identical(st, "running")) return(div(class = "empty-note", icon("spinner", class = "fa-spin"), " Training MOFA2 in the background - the rest of the app stays usable while this runs."))
+        if (identical(st, "running")) return(arthomix_bg_task_status_ui(mofa_task, ns("mofa_cancel_btn"), "Training MOFA2"))
         if (!is.null(model_state$error)) return(div(class = "empty-note", style = "border-color: var(--color-danger, #e34948);", icon("triangle-exclamation"), paste(" ", model_state$error)))
         if (!is.null(model_state$model)) return(div(class = "empty-note", icon("circle-check"), sprintf(" Trained at %s - %d factors.", model_state$trained_at, model_state$params$num_factors %||% NA)))
         NULL

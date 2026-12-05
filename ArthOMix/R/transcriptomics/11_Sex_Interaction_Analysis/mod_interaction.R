@@ -93,7 +93,9 @@ mod_interaction_server <- function(id, dataset, results = NULL) {
       covariate_df <- if (length(covariate_cols)) meta[, covariate_cols, drop = FALSE] else NULL
       built <- interaction_build_design(grp, sx, covariate_df)
 
-      fit0 <- limma::lmFit(expr, built$design)
+      ## Same array-quality-weighted limma fit as the Differential Expression tab.
+      fit0 <- tryCatch(tx_limma_weighted_fit(expr, built$design),
+                       error = function(e) validate(need(FALSE, paste("limma could not estimate array weights / fit this model:", conditionMessage(e)))))
       fit  <- limma::eBayes(fit0)
       fit_wc <- limma::eBayes(limma::contrasts.fit(fit0, built$contrast))
 
@@ -112,6 +114,7 @@ mod_interaction_server <- function(id, dataset, results = NULL) {
         ),
         coef_names = cn,
         coef_name = cn$interaction,
+        array_weights_used = TRUE,
         covariates = covariate_cols,
         cell_table = cell_table,
         min_cell_n = min(cell_table),
@@ -143,6 +146,7 @@ mod_interaction_server <- function(id, dataset, results = NULL) {
                             input$comp_group, input$ref_group, input$comp_sex, input$ref_sex),
         coef_name = res$coef_names$interaction,
         covariates = res$covariates,
+        array_weights_used = isTRUE(res$array_weights_used),
         n_tested = nrow(int_tbl),
         n_significant = sig_counts$interaction,
         n_significant_within_ref_sex = sig_counts$group,
@@ -157,7 +161,7 @@ mod_interaction_server <- function(id, dataset, results = NULL) {
         module = "mod_interaction",
         checksum_input = list(genes = int_tbl$gene, logFC = int_tbl$logFC, cells = as.integer(res$cell_table)),
         params = list(
-          model = "~ group * sex" , covariates = if (length(res$covariates)) res$covariates else "none",
+          model = "~ group * sex" , array_weights = "limma::arrayWeights", covariates = if (length(res$covariates)) res$covariates else "none",
           reference_group = input$ref_group, comparison_group = input$comp_group,
           reference_sex = input$ref_sex, comparison_sex = input$comp_sex,
           padj_cut = padj_cut, cell_counts = paste(sprintf("%s/%s=%d", rownames(res$cell_table)[row(res$cell_table)],
@@ -203,7 +207,7 @@ mod_interaction_server <- function(id, dataset, results = NULL) {
         effect_row(sprintf("Main sex effect within %s (reference group)", res$ref_group), res$coef_names$sex, res$tables$sex),
         if (length(res$covariates)) p(class = "empty-note", icon("circle-info"), sprintf("Adjusted for: %s", paste(res$covariates, collapse = ", "))) else NULL,
         p(class = "empty-note", icon("circle-info"),
-          "All four results come from the same fit. The interaction term is primary - it tests whether the disease effect itself differs between sexes. The two within-sex effects are the secondary, stratified view: a gene can be significant in one sex and not the other without a significant interaction, which is why the interaction term is reported first.")
+          "All four results come from the same limma fit, which uses array quality weights (limma::arrayWeights) exactly as the Differential Expression tab does. The interaction term is primary - it tests whether the disease effect itself differs between sexes. The two within-sex effects are the secondary, stratified view: a gene can be significant in one sex and not the other without a significant interaction, which is why the interaction term is reported first.")
       )
     })
 

@@ -147,7 +147,7 @@ mod_methyl_dmr_svalive_panel_ui <- function(ns, methyl_dataset, sc, anno) {
 
             tags$h5("Statistical significance"),
             numericInput(ns("svalive_fdr"), "Region-level FDR threshold", value = 0.05, min = 0, max = 1, step = 0.01),
-            numericInput(ns("svalive_seed_p"), "CpG seeding p-value (bacon-corrected, seeds candidate regions)", value = 0.05, min = 0.0001, max = 1, step = 0.01),
+            numericInput(ns("svalive_seed_p"), "CpG seeding p-value (seeds candidate regions; bacon-corrected only for >= 40 samples)", value = 0.05, min = 0.0001, max = 1, step = 0.01),
 
             tags$h5("Effect size"),
             numericInput(ns("svalive_dbeta"), "Minimum absolute mean Δβ", value = 0.05, min = 0, max = 1, step = 0.01),
@@ -233,7 +233,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
       n_m <- if (!is.null(d$pheno)) sum(d$pheno$sex == "M", na.rm = TRUE) else NA
       tagList(
         div(class = "empty-note", icon("map-location-dot"),
-            sprintf("Default analysis: DMRcate region calling (lambda=1000, C=2, hg19) on the SVA-adjusted, bacon-corrected per-CpG statistics from the DMPs tab's default analysis, sex-stratified%s. Comparison: RA vs Control (the dataset's only case/control contrast).",
+            sprintf("Default analysis (thesis Chapter 3): dmrff region calling (Suderman et al.) on the SVA-adjusted, bacon-corrected per-CpG statistics, sex-stratified%s. Candidate regions are adjacent CpGs with nominal p < 0.05 within 500 bp; a DMR is a region with Benjamini-Hochberg region-level FDR < 0.05. Comparison: RA vs Control (the dataset's only case/control contrast).",
                     if (!is.na(n_f)) sprintf(" (%d female / %d male)", n_f, n_m) else "")),
         div(class = "card",
             div(class = "card-title", icon("map-location-dot"), "DMR configuration"),
@@ -247,7 +247,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
                 radioButtons(ns("d_direction"), "Direction", inline = TRUE,
                              choices = c("Any" = "any", "Hypermethylated" = "hyper", "Hypomethylated" = "hypo"), selected = "any"),
                 tags$h5("Region definition (display filters)"),
-                numericInput(ns("d_mincpgs"), "Minimum CpGs per region", value = 3, min = 2, step = 1),
+                numericInput(ns("d_mincpgs"), "Minimum CpGs per region", value = 2, min = 2, step = 1),
                 numericInput(ns("d_minwidth"), "Minimum region size (bp, 0 = no limit)", value = 0, min = 0, step = 50),
                 numericInput(ns("d_maxwidth"), "Maximum region size (bp, 0 = no limit)", value = 0, min = 0, step = 500),
                 actionButton(ns("d_run_btn"), "Run DMR Analysis", icon = icon("play"), class = "btn-primary btn-sm")
@@ -264,7 +264,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
       d <- default_data(); req(d)
       df <- if (identical(input$d_sex, "male")) d$dmr_m else d$dmr_f
       validate(need(!is.null(df) && nrow(df) > 0, "No precomputed DMR results are available for this stratum in this deployment."))
-      df$direction <- ifelse(df$meandiff > 0, "hyper", "hypo")
+      df$direction <- methyl_direction_label(df$meandiff)
       max_w <- if (isTRUE((input$d_maxwidth %||% 0) > 0)) input$d_maxwidth else Inf
       list(
         df = df, sex = input$d_sex,
@@ -272,7 +272,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
         min_cpgs = input$d_mincpgs %||% 2, min_width = input$d_minwidth %||% 0, max_width = max_w,
         direction = if (identical(input$d_direction, "any")) NULL else input$d_direction
       )
-    }, ignoreInit = TRUE)
+    })
 
     d_has_run <- reactiveVal(FALSE)
     observeEvent(input$d_run_btn, d_has_run(TRUE), ignoreInit = TRUE)
@@ -373,7 +373,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
                         "direction_filter", "min_cpgs_per_region", "min_region_width_bp", "max_region_width_bp",
                         "n_candidate_regions", "n_significant_regions"),
           value = c("Preloaded whole-blood dataset (GSE42861)", r$sex, "RA vs Control",
-                    "DMRcate (lambda=1000, C=2) on SVA-adjusted, bacon-corrected per-CpG statistics",
+                    "dmrff on SVA-adjusted, bacon-corrected per-CpG statistics (thesis Chapter 3)",
                     r$fdr, r$dbeta, input$d_direction %||% "any", r$min_cpgs, r$min_width,
                     if (is.infinite(r$max_width)) 0 else r$max_width,
                     nrow(r$df), sum(!is.na(r$df$dmr_fdr) & r$df$dmr_fdr < r$fdr & abs(r$df$meandiff) >= r$dbeta)),
@@ -566,9 +566,11 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
       tt <- limma::topTable(fit2, number = Inf, sort.by = "none")
 
       incProgress(0.15, detail = "bacon bias/inflation correction")
-      bc <- tryCatch(bacon::bacon(teststatistics = tt$t, verbose = FALSE),
-                      error = function(e) validate(need(FALSE, paste("bacon could not fit a bias/inflation model on these test statistics:", conditionMessage(e)))))
-      p_bacon <- as.numeric(bacon::pval(bc))
+      ## bacon needs z-scores: convert the moderated t with the same fit's df.total; bacon p only when n >= 40 and inflation > 1.
+      df_total <- fit2$df.total
+      if (length(df_total) > 1) df_total <- df_total[match(rownames(tt), rownames(fit2$coefficients))]
+      bac <- methyl_bacon_adjust(tt$t, df = df_total, p_limma = tt$P.Value, n_samples = ncol(m))
+      p_bacon <- as.numeric(bac$p)
 
       beta_ref <- rowMeans(beta_scale[, grp == input$svalive_ref, drop = FALSE], na.rm = TRUE)
       beta_comp <- rowMeans(beta_scale[, grp == input$svalive_comp, drop = FALSE], na.rm = TRUE)
@@ -587,7 +589,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
       )
       names(gr) <- rownames(tt)
       n_seed <- sum(gr$is.sig)
-      validate(need(n_seed >= 2, sprintf("Only %d CpG(s) pass the seeding p-value threshold (bacon-corrected p < %s) - relax it, or check the comparison/covariates.", n_seed, seed_p)))
+      validate(need(n_seed >= 2, sprintf("Only %d CpG(s) pass the seeding p-value threshold (p < %s) - relax it, or check the comparison/covariates.", n_seed, seed_p)))
       annot <- methods::new("CpGannotated", ranges = gr)
 
       lambda <- input$svalive_lambda %||% 1000
@@ -611,7 +613,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
         if (length(g) == 0 || all(is.na(g))) NA_character_ else paste(unique(as.character(g)), collapse = ";")
       }, character(1))
       dt$dmr_fdr <- stats::p.adjust(dt$Stouffer, method = "BH")
-      dt$direction <- ifelse(dt$meandiff > 0, "hyper", "hypo")
+      dt$direction <- methyl_direction_label(dt$meandiff)
       dt <- dt[order(dt$dmr_fdr), , drop = FALSE]
       dt$dmr_id <- sprintf("DMR%03d", seq_len(nrow(dt)))
 
@@ -643,11 +645,11 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
         missing_note = f_miss$note, variance_note = f_var$note,
         norm_status = dataset_norm_status(), dataset_source = methyl_dataset$source %||% "(unnamed)",
         beta_scale = beta_scale, grp = grp, probe_chr = chr, probe_pos = pos,
-        lambda_gc = mod_methyl_lambda_gc(tt$P.Value), lambda_bacon = bacon::inflation(bc), bias_bacon = bacon::bias(bc),
+        lambda_gc = mod_methyl_lambda_gc(tt$P.Value), lambda_bacon = bac$inflation, bias_bacon = bac$bias, bacon_reason = bac$reason, used_bacon = isTRUE(bac$used_bacon),
         cpg_p_raw = tt$P.Value,
         run_at = Sys.time()
       )
-    }), ignoreInit = TRUE)
+    }))
 
     observeEvent(svalive_result(), {
       r <- svalive_result()
@@ -705,8 +707,9 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
         div(class = "card",
             div(class = "card-title", icon("gauge-high"), "Genomic inflation diagnostic"),
             p(strong("Genomic inflation factor before bacon (λ): "), if (is.na(r$lambda_gc)) "not available" else sprintf("%.2f", r$lambda_gc)),
-            p(strong("bacon inflation: "), sprintf("%.2f", r$lambda_bacon), " | ", strong("bacon bias: "), sprintf("%.3f", r$bias_bacon),
-              " - bacon's own bias/inflation estimates on the SVA-adjusted test statistics feeding region calling; 1.0 inflation and 0 bias indicate a well-calibrated model."),
+            p(strong("bacon inflation: "), if (is.finite(r$lambda_bacon)) sprintf("%.2f", r$lambda_bacon) else "not available", " | ", strong("bacon bias: "), if (is.finite(r$bias_bacon)) sprintf("%.3f", r$bias_bacon) else "not available",
+              " - bacon's own bias/inflation estimates on the z-transformed moderated t-statistics feeding region calling; 1.0 inflation and 0 bias indicate a well-calibrated model. ", r$bacon_reason %||% "",
+              " Region-level FDR here is Benjamini-Hochberg over the called regions' Stouffer values (DMRcate's own region FDR is not used), so treat region significance as exploratory."),
             withSpinner(plotOutput(ns("svalive_qq"), height = 320), color = "#2563EB", type = 6)
         ),
         div(class = "card",
@@ -851,7 +854,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
           value = c(r$dataset_source, r$sex_label, r$ref, r$comp, r$n_ref, r$n_comp, r$n_ref + r$n_comp,
                     if (length(r$covariates) > 0) paste(r$covariates, collapse = ";") else "(none)",
                     r$n_sv, r$lambda_bacon, r$bias_bacon,
-                    "sva::sva() + limma (per-CpG) + bacon::bacon() + DMRcate (kernel-smoothed region calling)", r$design_formula,
+                    paste0("sva::sva() + limma (per-CpG) + bacon::bacon() on z-transformed t (used only if n >= 40 and inflation > 1; otherwise limma p) + DMRcate (kernel-smoothed region calling). p-value source: ", r$bacon_reason %||% ""), r$design_formula,
                     r$seed_p, r$n_seed_cpgs, r$lambda, r$C, r$min_cpgs,
                     if (identical(r$pcutoff, "fdr")) "fdr (DMRcate default)" else r$pcutoff,
                     input$svalive_fdr %||% 0.05, input$svalive_dbeta %||% 0, input$svalive_direction %||% "any",
@@ -1241,7 +1244,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
         lambda_gc = mod_methyl_lambda_gc(tt$P.Value), cpg_p_raw = tt$P.Value,
         run_at = Sys.time()
       )
-    }), ignoreInit = TRUE)
+    }))
 
     observeEvent(live_result(), {
       r <- live_result()

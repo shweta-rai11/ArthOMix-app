@@ -132,7 +132,8 @@ vld_do_run_external <- function(mid, spec, m, cohort, vms, vruns) {
   key <- paste(mid, m$analysis_type, paste(m$feature_ids, collapse = "|"))
   vruns[[key]] <- list(model_id = mid, label = spec$label, analysis_type = m$analysis_type, feature_ids = m$feature_ids,
                         threshold = m$threshold, train_metrics = m$train_metrics, train_roc = m$train_roc, cv_roc = m$cv_roc,
-                        ext_metrics = met, ext_roc = roc, n_used = nrow(Xv), n_dropped = sum(!complete), ran_at = vms$ran_at)
+                        ext_metrics = met, ext_roc = roc, n_used = nrow(Xv), n_dropped = sum(!complete), ran_at = vms$ran_at,
+                        cohort = cohort$label %||% cohort$source %||% "loaded cohort")
 
   showNotification(sprintf("%s: external validation complete (n=%d, external AUC = %.3f).", spec$label, nrow(Xv), roc$auc), type = "message")
   invisible(TRUE)
@@ -179,7 +180,7 @@ vld_render_model_panel <- function(mid, spec, ns, entries, cohort, vms, m) {
         valueBox(vms$n_used, sprintf("Validated N (%d ref, %d comp)", sum(vms$ext_y == DXM_NEG), sum(vms$ext_y == DXM_POS)), icon = icon("users"), color = "teal", width = 3)
       ),
       DT::dataTableOutput(ns(paste0(mid, "_ext_metrics_table"))),
-      hr(), p(class = "submodule-desc", dxm_overfitting_note(m$train_metrics$auc, m$cv_roc$mean_auc, vms$ext_metrics$auc)))))
+      hr(), p(class = "submodule-desc", dxm_overfitting_note(m$train_metrics$auc, m$cv_roc$mean_auc, vms$ext_metrics$auc, test_ci_lo = vms$ext_metrics$auc_ci_lo, test_ci_hi = vms$ext_metrics$auc_ci_hi, n_test = vms$ext_metrics$n)))))
 
     out <- c(out, list(box(width = 12, status = "primary", solidHeader = TRUE, title = "ROC / AUC",
       actionButton(ns(paste0(mid, "_roc_btn")), "Generate ROC/AUC", icon = icon("chart-area"), class = "btn-primary"),
@@ -352,6 +353,9 @@ mod_methyl_validation_server <- function(id, dataset, results = NULL) {
     )
     vhist <- reactiveValues(rows = list())
     vruns <- reactiveValues()
+    ## Publish this session's external-validation runs so the Biomarker Card reports the same
+    ## numbers as this module instead of only the stored pipeline AUC (B-014).
+    if (!is.null(results)) observe({ results$validation_runs <- reactiveValuesToList(vruns) })
     compare_state <- reactiveValues(generated = FALSE, bundles = NULL)
 
     avail_models <- reactive({ results$diagnostic_models %||% list() })
@@ -655,7 +659,7 @@ mod_methyl_validation_server <- function(id, dataset, results = NULL) {
 
     observeEvent(input$compare_roc_btn, {
       sel <- input$compare_select
-      validate(need(length(sel) > 0, "Select at least one run to compare."))
+      arthomix_notify_validate(need(length(sel) > 0, "Select at least one run to compare."))
       all_runs <- shiny::reactiveValuesToList(vruns)
       bundles <- stats::setNames(lapply(sel, function(k) switch(input$compare_curve,
                     ext = all_runs[[k]]$ext_roc, train = all_runs[[k]]$train_roc, cv = all_runs[[k]]$cv_roc$overall)),

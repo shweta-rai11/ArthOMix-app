@@ -1265,6 +1265,12 @@
       "Version": "1.46.0",
       "Source": "Bioconductor"
     },
+    "kernlab": {
+      "Package": "kernlab",
+      "Version": "0.9-33",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
     "km.ci": {
       "Package": "km.ci",
       "Version": "0.5-6",
@@ -1490,8 +1496,14 @@
     },
     "mixOmics": {
       "Package": "mixOmics",
-      "Version": "6.30.0",
-      "Source": "Bioconductor"
+      "Version": "6.37.0",
+      "Source": "GitHub",
+      "RemoteType": "github",
+      "RemoteHost": "api.github.com",
+      "RemoteUsername": "mixOmicsTeam",
+      "RemoteRepo": "mixOmics",
+      "RemoteRef": "2f1c60bfd7b8bb8702dd0d38da53b1755ed68d78",
+      "RemoteSha": "2f1c60bfd7b8bb8702dd0d38da53b1755ed68d78"
     },
     "mixsqp": {
       "Package": "mixsqp",
@@ -2074,7 +2086,7 @@
     },
     "rms": {
       "Package": "rms",
-      "Version": "8.1-1",
+      "Version": "8.1-0",
       "Source": "Repository"
     },
     "rngtools": {
@@ -2495,14 +2507,14 @@
     },
     "TwoSampleMR": {
       "Package": "TwoSampleMR",
-      "Version": "0.7.9",
+      "Version": "0.7.8",
       "Source": "GitHub",
       "RemoteType": "github",
       "RemoteHost": "api.github.com",
       "RemoteUsername": "MRCIEU",
       "RemoteRepo": "TwoSampleMR",
-      "RemoteRef": "master",
-      "RemoteSha": "c14776b89056e88422d9dff92b517b870a1339a4"
+      "RemoteRef": "d61ed654ca8a1b7c9a107df02f0d07c04eccf671",
+      "RemoteSha": "d61ed654ca8a1b7c9a107df02f0d07c04eccf671"
     },
     "TxDb.Hsapiens.UCSC.hg19.knownGene": {
       "Package": "TxDb.Hsapiens.UCSC.hg19.knownGene",

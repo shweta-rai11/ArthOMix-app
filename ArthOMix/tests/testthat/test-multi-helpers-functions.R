@@ -256,11 +256,18 @@ test_that("multi_analysis_summary_table() reports 'DIABLO + SNF' once snf_perf i
   expect_equal(by_param[["Integration method(s)"]], "DIABLO + SNF")
 })
 
-test_that("multi_mapping_add_fdr() adds BH-adjusted FDR columns for whichever raw p-value columns are present", {
+test_that("multi_mapping_add_fdr() keeps within-panel BH as panel_*_fdr and uses the genome-wide FDR for expr_fdr/meth_fdr (B-026)", {
   df <- data.frame(gene = c("g1", "g2", "g3"), expr_p = c(0.001, 0.04, 0.5), meth_p = c(0.002, 0.03, 0.6))
   out <- multi_mapping_add_fdr(df)
-  expect_equal(out$expr_fdr, stats::p.adjust(df$expr_p, method = "BH"))
-  expect_equal(out$meth_fdr, stats::p.adjust(df$meth_p, method = "BH"))
+  expect_equal(out$panel_expr_fdr, stats::p.adjust(df$expr_p, method = "BH"))
+  expect_equal(out$panel_meth_fdr, stats::p.adjust(df$meth_p, method = "BH"))
+  ## No genome-wide FDR supplied: significance is not assessable, never the panel BH value.
+  expect_true(all(is.na(out$expr_fdr)))
+  expect_true(all(is.na(out$meth_fdr)))
+  df$genome_expr_fdr <- c(0.9, 0.99, 1); df$genome_meth_fdr <- c(0.01, 0.5, 0.7)
+  out2 <- multi_mapping_add_fdr(df)
+  expect_equal(out2$expr_fdr, df$genome_expr_fdr)
+  expect_equal(out2$meth_fdr, df$genome_meth_fdr)
 })
 
 test_that("multi_mapping_add_fdr() leaves df untouched (no fabricated columns) when the raw p-value columns are absent, and passes NULL through", {

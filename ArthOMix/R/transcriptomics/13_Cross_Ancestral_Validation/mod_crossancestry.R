@@ -205,8 +205,8 @@ mod_crossancestry_server <- function(id, dataset, results) {
 
       list(df = ca_classify(df, p_eur, p_eas, require_dir), live_note = live_note)
     }
-    result_female <- eventReactive(input$run_female_btn, result_for("female"), ignoreInit = TRUE)
-    result_male <- eventReactive(input$run_male_btn, result_for("male"), ignoreInit = TRUE)
+    result_female <- eventReactive(input$run_female_btn, result_for("female"))
+    result_male <- eventReactive(input$run_male_btn, result_for("male"))
     res_sex <- function(sex_label) if (identical(sex_label, "female")) result_female else result_male
 
     save_result <- function(sex_label, res) {

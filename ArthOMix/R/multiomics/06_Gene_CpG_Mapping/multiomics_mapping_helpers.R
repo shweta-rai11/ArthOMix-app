@@ -8,8 +8,30 @@ MCC_REGION_BODY <- c("Body", "3'UTR", "1stExon", "ExonBnd")
 MCC_DIRECTION_LEVELS <- c(
   "Up expression + Hypomethylation", "Down expression + Hypermethylation",
   "Up expression + Hypermethylation", "Down expression + Hypomethylation",
-  "Weak/uncertain", "Not interpretable"
+  "Weak/uncertain", "Not assessable (no genome-wide FDR)", "Not interpretable"
 )
+
+## Methylation effect column of a Multi-Omics pair table. The mapping tables carry the M-value difference
+## as `delta_M` (and the real delta-beta, where one exists, as `delta_beta`); a column named `dbeta` is only
+## accepted as legacy input (a table that really holds delta-beta) and is never written by this module.
+mcc_meth_effect_col <- function(df) {
+  if ("delta_M" %in% colnames(df)) "delta_M" else if ("dbeta" %in% colnames(df)) "dbeta" else NA_character_
+}
+
+MCC_SIG_NOT_ASSESSABLE <- "Not assessable (no genome-wide FDR)"
+mcc_significance_label <- function(x) ifelse(is.na(x), MCC_SIG_NOT_ASSESSABLE, ifelse(x, "Yes", "No"))
+
+## Display names for the FDR / effect columns (tables and CSV headers stay machine-readable; these are for the UI).
+MCC_COLUMN_LABELS <- c(
+  expr_fdr = "Expression genome-wide FDR", meth_fdr = "Methylation genome-wide FDR",
+  panel_expr_fdr = "Expression FDR within-panel (descriptive)", panel_meth_fdr = "Methylation FDR within-panel (descriptive)",
+  delta_M = "\u0394M (M-value difference)", delta_beta = "\u0394\u03b2",
+  genome_meth_delta_M = "Genome-wide \u0394M", genome_meth_delta_beta = "Genome-wide \u0394\u03b2",
+  genome_expr_fdr = "Genome-wide expression FDR", genome_meth_fdr = "Genome-wide methylation FDR"
+)
+mcc_display_colnames <- function(cols) {
+  out <- unname(MCC_COLUMN_LABELS[cols]); out[is.na(out)] <- cols[is.na(out)]; out
+}
 
 mcc_layer_candidates <- function(multi_dataset, omics_type) {
   layers <- multi_dataset$layers %||% list()
@@ -235,10 +257,17 @@ mcc_gene_cpg_map <- function(candidate_genes, meth_features = NULL, array_type =
        note = "Transcript ID, strand, and distance-to-TSS are not exposed by this annotation source and are reported as Not available rather than estimated.")
 }
 
+## expr_fdr / meth_fdr must be the GENOME-WIDE FDR (see multi_mapping_add_fdr()); where it is NA the layer's
+## significance is NA ("not assessable"), never TRUE. `meth_thresh` applies to the methylation effect column
+## (delta_M for this module's tables), which is handed to the shared cx_classify() by name.
 mcc_classify_direction <- function(pairs_df, expr_thresh, expr_fdr_thresh, meth_thresh, meth_fdr_thresh) {
-  need <- c("log2fc", "expr_fdr", "dbeta", "meth_fdr")
-  if (!all(need %in% colnames(pairs_df))) stop("mcc_classify_direction: pairs_df missing required columns.")
-  df <- cx_classify(pairs_df, expr_thresh, expr_fdr_thresh, meth_thresh, meth_fdr_thresh)
+  eff_col <- mcc_meth_effect_col(pairs_df)
+  need <- c("log2fc", "expr_fdr", "meth_fdr")
+  if (is.na(eff_col) || !all(need %in% colnames(pairs_df))) stop("mcc_classify_direction: pairs_df missing required columns.")
+  df <- cx_classify(pairs_df, expr_thresh, expr_fdr_thresh, meth_thresh, meth_fdr_thresh, meth_effect_col = eff_col)
+  df$sig_expression[is.na(df$expr_fdr)] <- NA
+  df$sig_methylation[is.na(df$meth_fdr)] <- NA
+  eff <- df[[eff_col]]
 
   region_fine <- df$region_fine %||% rep(NA_character_, nrow(df))
   promoter <- region_fine %in% MCC_REGION_PROMOTER
@@ -246,9 +275,11 @@ mcc_classify_direction <- function(pairs_df, expr_thresh, expr_fdr_thresh, meth_
   cat_chr <- as.character(df$category)
 
   df$direction_classification <- "Not interpretable"
-  has_stats <- !is.na(df$log2fc) & !is.na(df$dbeta)
-  both_sig <- df$sig_expression & df$sig_methylation
-  df$direction_classification[has_stats & !both_sig] <- "Weak/uncertain"
+  has_stats <- !is.na(df$log2fc) & !is.na(eff)
+  both_sig_raw <- df$sig_expression & df$sig_methylation   # NA = not assessable
+  both_sig <- both_sig_raw %in% TRUE
+  df$direction_classification[has_stats & is.na(both_sig_raw)] <- MCC_SIG_NOT_ASSESSABLE
+  df$direction_classification[has_stats & both_sig_raw %in% FALSE] <- "Weak/uncertain"
   df$direction_classification[has_stats & both_sig & cat_chr == "Hypo + Up"] <- "Up expression + Hypomethylation"
   df$direction_classification[has_stats & both_sig & cat_chr == "Hyper + Down"] <- "Down expression + Hypermethylation"
   df$direction_classification[has_stats & both_sig & cat_chr == "Hyper + Up"] <- "Up expression + Hypermethylation"
@@ -299,7 +330,7 @@ mcc_add_raw_direction <- function(pairs_df) {
 
 mcc_join_genome_wide_significance <- function(df, deg, dmp) {
   df$genome_expr_p <- NA_real_; df$genome_expr_fdr <- NA_real_; df$genome_expr_logfc <- NA_real_
-  df$genome_meth_p <- NA_real_; df$genome_meth_fdr <- NA_real_; df$genome_meth_dbeta <- NA_real_
+  df$genome_meth_p <- NA_real_; df$genome_meth_fdr <- NA_real_; df$genome_meth_delta_M <- NA_real_
   has_sex <- "sex" %in% colnames(df)
   key <- function(sex, id) toupper(paste(if (has_sex) sex else "", id))
 
@@ -315,7 +346,7 @@ mcc_join_genome_wide_significance <- function(df, deg, dmp) {
     hit <- !is.na(idx)
     df$genome_meth_p[hit] <- dmp$p_response[idx[hit]]
     df$genome_meth_fdr[hit] <- dmp$fdr_response[idx[hit]]
-    df$genome_meth_dbeta[hit] <- dmp$delta_M_response[idx[hit]]
+    df$genome_meth_delta_M[hit] <- dmp$delta_M_response[idx[hit]]
   }
   df
 }
@@ -373,7 +404,9 @@ mcc_sex_groups <- function(sample_meta, sex_col, sample_ids) multi_sex_groups(sa
 mcc_priority_score <- function(df) {
   norm01 <- function(x) { x <- abs(x); if (all(is.na(x))) return(rep(NA_real_, length(x))); rng <- range(x, na.rm = TRUE); if (diff(rng) == 0) return(ifelse(is.na(x), NA_real_, 0.5)); (x - rng[1]) / diff(rng) }
   expr_component <- norm01(df$log2fc) %||% rep(NA_real_, nrow(df))
-  meth_component <- norm01(df$dbeta) %||% rep(NA_real_, nrow(df))
+  eff_col <- mcc_meth_effect_col(df)
+  meth_component <- if (is.na(eff_col)) rep(NA_real_, nrow(df)) else norm01(df[[eff_col]])
+  ## genome-wide FDR (expr_fdr / meth_fdr); contributes 0 where either is not assessable
   fdr_component <- 1 - norm01(pmin(df$expr_fdr, df$meth_fdr, na.rm = FALSE))
   cor_component <- norm01(df$correlation_r)
   region_component <- ifelse(is.na(df$canonical), 0.3, ifelse(df$canonical, 1, 0))
@@ -396,6 +429,12 @@ MCC_LABEL_SUPPORTED <- "Supported multi-omics pair (both layers significant, can
 MCC_LABEL_PRIORITISED <- "Prioritised candidate pair"
 MCC_LABEL_CANDIDATE <- "Candidate pair"
 MCC_EVIDENCE_LABELS <- c(MCC_LABEL_SUPPORTED, MCC_LABEL_PRIORITISED, MCC_LABEL_CANDIDATE)
+## The "Candidate biomarkers" download: supported + prioritised pairs only (not every pair in the table).
+MCC_CANDIDATE_DOWNLOAD_LABELS <- c(MCC_LABEL_SUPPORTED, MCC_LABEL_PRIORITISED)
+mcc_candidate_rows <- function(pairs_df) {
+  if (is.null(pairs_df) || !"evidence_label" %in% colnames(pairs_df)) return(pairs_df)
+  pairs_df[pairs_df$evidence_label %in% MCC_CANDIDATE_DOWNLOAD_LABELS, , drop = FALSE]
+}
 
 mcc_design_candidates <- function(sample_meta, sample_ids) {
   if (is.null(sample_meta) || ncol(sample_meta) == 0) return(character(0))
@@ -439,8 +478,9 @@ mcc_methylation_stats <- function(meth_mat, group, value_type = c("beta", "M-val
     p <- tryCatch(stats::t.test(b, a)$p.value, error = function(e) NA_real_)
     c(dm = mean(b, na.rm = TRUE) - mean(a, na.rm = TRUE), p = p)
   })
-  dbeta <- if (!is.null(beta)) apply(beta, 2, function(col) mean(col[g == lv[2]], na.rm = TRUE) - mean(col[g == lv[1]], na.rm = TRUE)) else rep(NA_real_, ncol(m))
-  df <- data.frame(feature = colnames(m), dbeta = rows["dm", ], delta_beta = dbeta, p = rows["p", ], stringsAsFactors = FALSE)
+  delta_beta <- if (!is.null(beta)) apply(beta, 2, function(col) mean(col[g == lv[2]], na.rm = TRUE) - mean(col[g == lv[1]], na.rm = TRUE)) else rep(NA_real_, ncol(m))
+  ## delta_M = M-value difference (what the t-test is run on); delta_beta = real beta difference (NA if no beta scale)
+  df <- data.frame(feature = colnames(m), delta_M = rows["dm", ], delta_beta = delta_beta, p = rows["p", ], stringsAsFactors = FALSE)
   df$fdr <- stats::p.adjust(df$p, method = "BH")
   list(ok = TRUE, df = df, groups = lv, n = length(common), value_type = value_type)
 }

@@ -165,14 +165,32 @@ cx_standardize_methylation <- function(df, mapping) {
 }
 
 CX_AGGREGATION_METHODS <- c(
-  "mean" = "Mean Δβ across CpGs",
-  "median" = "Median Δβ across CpGs",
+  "mean" = "Mean Δβ across CpGs; gene p-value: Simes",
+  "median" = "Median Δβ across CpGs; gene p-value: Simes",
   "min_fdr" = "CpG with the smallest FDR",
   "max_abs_dbeta" = "CpG with the largest |Δβ|",
-  "promoter_only" = "Promoter CpGs only (mean)",
-  "gene_body_only" = "Gene-body CpGs only (mean)",
-  "promoter_and_body" = "Promoter + gene-body CpGs (mean)"
+  "promoter_only" = "Promoter CpGs only (mean Δβ; gene p-value: Simes)",
+  "gene_body_only" = "Gene-body CpGs only (mean Δβ; gene p-value: Simes)",
+  "promoter_and_body" = "Promoter + gene-body CpGs (mean Δβ; gene p-value: Simes)"
 )
+
+CX_SIMES_NOTE <- "Gene-level p-value: Simes combination of the gene's CpG p-values (valid under positive dependence between CpGs), then BH across genes. A gene is called significantly methylated only if at least one of its CpGs has its own FDR below the methylation FDR threshold."
+
+## Simes combined p-value: min over ranks of p_(i) * n / i. Valid for positively dependent tests
+## (CpGs of one gene are correlated, so Stouffer/Fisher, which assume independence, are anti-conservative).
+cx_simes_p <- function(p) {
+  p <- p[!is.na(p)]
+  if (length(p) == 0) return(NA_real_)
+  p_sorted <- sort(p)
+  min(1, min(p_sorted * length(p_sorted) / seq_along(p_sorted)))
+}
+
+## TRUE when a DMP/DEG p-value column looks pre-filtered (no p-value at or above 0.5): BH over such a table is not valid.
+cx_pvalues_look_prefiltered <- function(p, cutoff = 0.5) {
+  p <- suppressWarnings(as.numeric(p)); p <- p[!is.na(p)]
+  length(p) > 0 && max(p) < cutoff
+}
+CX_PREFILTERED_WARNING <- "The methylation (DMP) table looks pre-filtered: its largest p-value is below 0.5. FDR (Benjamini-Hochberg) computed over a filtered table is not valid and gene-level methylation significance will be over-stated. Supply the full, unfiltered DMP table."
 
 cx_cpg_level_table <- function(meth_std, meth_thresh, meth_fdr_thresh) {
   df <- meth_std
@@ -240,6 +258,8 @@ cx_aggregate_methylation <- function(meth_std, method = "mean", meth_thresh = 0.
     min_fdr = "min_fdr",
     max_abs_dbeta = "max_abs_dbeta"
   )
+  ## per-CpG FDR available in the input? (n_cpg_sig is NA, and not enforced, when it is not)
+  has_cpg_fdr <- "fdr" %in% colnames(df) && any(!is.na(df$fdr))
   by_gene <- split(seq_len(nrow(df)), df$gene)
   rows <- lapply(names(by_gene), function(g) {
     idx <- by_gene[[g]]
@@ -253,11 +273,8 @@ cx_aggregate_methylation <- function(meth_std, method = "mean", meth_thresh = 0.
     if (is.null(pick)) {
       f <- if (agg_fun == "mean") mean else stats::median
       dbeta_v <- f(sub$dbeta, na.rm = TRUE)
-      p_use <- pmin(pmax(sub$pvalue, .Machine$double.eps), 1 - .Machine$double.eps)
-      dir_i <- ifelse(is.na(sub$dbeta) | sub$dbeta == 0, 1, sign(sub$dbeta))
-      z_i <- dir_i * stats::qnorm(1 - p_use / 2)
-      ok_i <- is.finite(z_i)
-      pvalue_v <- if (sum(ok_i) == 0) NA_real_ else 2 * stats::pnorm(-abs(sum(z_i[ok_i]) / sqrt(sum(ok_i))))
+      ## B-018: Simes, not Stouffer - CpGs of one gene are correlated. Direction = sign of the aggregated dbeta.
+      pvalue_v <- cx_simes_p(sub$pvalue)
       fdr_v <- NA_real_
       cpg_v <- paste(sub$cpg, collapse = ";")
       chr_v <- sub$chr[1]; pos_v <- sub$pos[1]; region_v <- sub$region[1]
@@ -268,6 +285,7 @@ cx_aggregate_methylation <- function(meth_std, method = "mean", meth_thresh = 0.
     data.frame(gene = g, dbeta = dbeta_v, pvalue = pvalue_v, fdr = fdr_v,
                chr = chr_v, pos = pos_v, region = region_v %||% NA_character_,
                n_probes = length(idx), cpg = cpg_v,
+               n_cpg_sig = if (has_cpg_fdr) sum(!is.na(sub$fdr) & sub$fdr < meth_fdr_thresh) else NA_integer_,
                dbeta_mean = mean(sub$dbeta, na.rm = TRUE), dbeta_median = stats::median(sub$dbeta, na.rm = TRUE),
                stringsAsFactors = FALSE)
   })
@@ -290,7 +308,10 @@ cx_aggregate_methylation <- function(meth_std, method = "mean", meth_thresh = 0.
     format(nrow(df), big.mark = ","), format(nrow(out), big.mark = ","),
     format(sum(out$n_probes > 1), big.mark = ",")
   )
-  list(ok = TRUE, df = out, note = note, cpg_level = cpg_level)
+  if (agg_fun %in% c("mean", "median")) note <- paste(note, CX_SIMES_NOTE)
+  prefiltered <- cx_pvalues_look_prefiltered(meth_std$pvalue)
+  list(ok = TRUE, df = out, note = note, cpg_level = cpg_level,
+       prefiltered = prefiltered, warning = if (prefiltered) CX_PREFILTERED_WARNING else NULL)
 }
 
 CX_CATEGORY_LABELS <- c(
@@ -322,20 +343,30 @@ CX_FILTER_CHOICES <- c(
   "Significant correlation only" = "sig_cor_only"
 )
 
-cx_classify <- function(joined, expr_thresh, expr_fdr_thresh, meth_thresh, meth_fdr_thresh) {
+## `meth_effect_col`: the column holding the methylation effect that `meth_thresh` applies to and that sets
+## the Hyper/Hypo direction. Cross-Omics tables carry a real delta-beta in `dbeta` (the default); the
+## Multi-Omics Gene-CpG mapping passes "delta_M" (M-value difference) instead of mislabelling it as dbeta.
+## When the joined table has `n_cpg_sig` (from cx_aggregate_methylation(); CpGs with their own FDR below the
+## threshold), a gene is significantly methylated only if n_cpg_sig >= 1 (not enforced where it is NA).
+cx_classify <- function(joined, expr_thresh, expr_fdr_thresh, meth_thresh, meth_fdr_thresh, meth_effect_col = "dbeta") {
   df <- joined
+  eff <- df[[meth_effect_col]]
+  if (is.null(eff)) stop(sprintf("cx_classify: methylation effect column '%s' not found.", meth_effect_col))
   df$sig_expression <- !is.na(df$log2fc) & !is.na(df$expr_fdr) &
     df$expr_fdr < expr_fdr_thresh & abs(df$log2fc) >= expr_thresh
-  df$sig_methylation <- !is.na(df$dbeta) & !is.na(df$meth_fdr) &
-    df$meth_fdr < meth_fdr_thresh & abs(df$dbeta) >= meth_thresh
+  df$sig_methylation <- !is.na(eff) & !is.na(df$meth_fdr) &
+    df$meth_fdr < meth_fdr_thresh & abs(eff) >= meth_thresh
+  if ("n_cpg_sig" %in% colnames(df)) {
+    df$sig_methylation <- df$sig_methylation & (is.na(df$n_cpg_sig) | df$n_cpg_sig >= 1)
+  }
   df$expression_direction <- ifelse(is.na(df$log2fc), NA_character_, ifelse(df$log2fc > 0, "Upregulated", "Downregulated"))
-  df$methylation_direction <- ifelse(is.na(df$dbeta), NA_character_, ifelse(df$dbeta > 0, "Hyper", "Hypo"))
+  df$methylation_direction <- ifelse(is.na(eff), NA_character_, ifelse(eff > 0, "Hyper", "Hypo"))
   both <- df$sig_expression & df$sig_methylation
   df$category <- "Not significant"
-  df$category[both & df$dbeta > 0 & df$log2fc < 0] <- "Hyper + Down"
-  df$category[both & df$dbeta < 0 & df$log2fc > 0] <- "Hypo + Up"
-  df$category[both & df$dbeta > 0 & df$log2fc > 0] <- "Hyper + Up"
-  df$category[both & df$dbeta < 0 & df$log2fc < 0] <- "Hypo + Down"
+  df$category[both & eff > 0 & df$log2fc < 0] <- "Hyper + Down"
+  df$category[both & eff < 0 & df$log2fc > 0] <- "Hypo + Up"
+  df$category[both & eff > 0 & df$log2fc > 0] <- "Hyper + Up"
+  df$category[both & eff < 0 & df$log2fc < 0] <- "Hypo + Down"
   df$category <- factor(df$category, levels = CX_CATEGORY_ORDER)
   df$category_label <- CX_CATEGORY_LABELS[as.character(df$category)]
   df
@@ -353,10 +384,12 @@ CX_EVIDENCE_DESCRIPTIONS <- c(
   "Insufficient evidence" = "Not significant in either layer at the current thresholds, or a required value is missing."
 )
 
-cx_classify_evidence <- function(classified_df, has_correlation = FALSE) {
+cx_classify_evidence <- function(classified_df, has_correlation = FALSE, meth_effect_col = "dbeta") {
   df <- classified_df
+  eff <- df[[meth_effect_col]]
+  if (is.null(eff)) stop(sprintf("cx_classify_evidence: methylation effect column '%s' not found.", meth_effect_col))
   both_sig <- df$sig_expression & df$sig_methylation
-  inverse_dir <- (!is.na(df$dbeta) & !is.na(df$log2fc)) & ((df$dbeta > 0 & df$log2fc < 0) | (df$dbeta < 0 & df$log2fc > 0))
+  inverse_dir <- (!is.na(eff) & !is.na(df$log2fc)) & ((eff > 0 & df$log2fc < 0) | (eff < 0 & df$log2fc > 0))
   neg_cor_sig <- if (isTRUE(has_correlation) && "correlation_r" %in% colnames(df)) {
     !is.na(df$correlation_r) & df$correlation_r < 0 & !is.na(df$correlation_fdr) & df$correlation_fdr < 0.05
   } else {
@@ -513,6 +546,8 @@ cx_build_provenance <- function(params) {
     sprintf("Methylation threshold: |Δβ| ≥ %s, FDR < %s", params$meth_thresh, params$meth_fdr_thresh),
     sprintf("Methylation region: %s", params$meth_region %||% "All"),
     sprintf("Aggregation method: %s", CX_AGGREGATION_METHODS[[params$agg_method]] %||% params$agg_method %||% "(not set)"),
+    if (!is.null(params$agg_method) && params$agg_method %in% c("mean", "median", "promoter_only", "gene_body_only", "promoter_and_body")) CX_SIMES_NOTE,
+    if (isTRUE(params$meth_prefiltered)) paste("WARNING:", CX_PREFILTERED_WARNING),
     sprintf("Correlation method: %s", params$cor_method %||% "(not computed - unpaired data)"),
     sprintf("Multiple-testing adjustment: %s", params$padj_method %||% "(not set)"),
     sprintf("Sample matching: %s", params$sample_matching %||% "Not available"),
@@ -638,6 +673,9 @@ cx_validate_dataset <- function(expr_df, meth_df, id_harmonization = NULL) {
     list(ok = mx_ok && any(!is.na(meth_df$dbeta)), label = if (mx_ok && any(!is.na(meth_df$dbeta))) "Methylation measurement (Δβ) detected" else "Methylation measurement not available"),
     list(ok = mx_ok && any(!is.na(meth_df$gene)), label = if (mx_ok && any(!is.na(meth_df$gene))) "Gene annotation detected" else "Gene annotation not available")
   )
+  if (mx_ok && cx_pvalues_look_prefiltered(meth_df$pvalue)) {
+    mx_checks <- c(mx_checks, list(list(ok = FALSE, label = CX_PREFILTERED_WARNING)))
+  }
   n_overlap <- if (tx_ok && mx_ok) length(intersect(expr_df$gene, unique(meth_df$gene))) else NA_integer_
   compat <- list(
     list(ok = tx_ok && mx_ok, label = if (tx_ok && mx_ok) "Gene identifiers can be matched" else "Cannot perform gene-level methylation integration - both a Transcriptomics and a Methylomics dataset are required"),

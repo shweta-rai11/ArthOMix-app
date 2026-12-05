@@ -58,6 +58,7 @@ Imports:
     IRanges (>= 2.40.1),
     jsonlite (>= 2.0.0),
     KEGGREST (>= 1.46.0),
+    kernlab (>= 0.9.33),
     limma (>= 3.62.2),
     lumi (>= 2.58.0),
     matrixStats (>= 1.5.0),

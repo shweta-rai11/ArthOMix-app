@@ -94,14 +94,14 @@ CX_DATA_ROOT <- get_preloaded_path("cross_omics")
 CX_DATA_AVAILABLE <- dir.exists(CX_DATA_ROOT)
 CX_RESULTS_DIR <- file.path(CX_DATA_ROOT, "tables")
 
+## Thesis Chapter 4 cross-omics tables (INTEGRATED_OMICS folders 03 and 04) and the eQTL x mQTL tables the
+## Cross-Omics modules read.
 CX_TABLE_REGISTRY <- list(
-  "Combined convergence table (all layers, both sexes)" = file.path(CX_RESULTS_DIR, "MASTER_cross_omics_all_layers.csv"),
-  "Tier 1 candidate biomarkers" = file.path(CX_RESULTS_DIR, "TIER1_MASTER_verified.csv"),
+  "Cross-omics biomarker genes, Tier 1 / Tier 2 by sex (thesis Chapter 4)" = file.path(CX_RESULTS_DIR, "CROSS_OMICS_39_BIOMARKERS_by_sex.csv"),
+  "Formal convergence tests (thesis Chapter 4, Table 4.5)" = file.path(CX_RESULTS_DIR, "CROSS_OMICS_formal_tests.csv"),
   "eQTL x mQTL combined" = file.path(CX_RESULTS_DIR, "cross_omics_eQTL_mQTL_combined.csv"),
   "eQTL x mQTL - female" = file.path(CX_RESULTS_DIR, "cross_omics_eQTL_mQTL_female.csv"),
   "eQTL x mQTL - male" = file.path(CX_RESULTS_DIR, "cross_omics_eQTL_mQTL_male.csv"),
-  "Cross-omics MR - per-gene summary" = file.path(CX_RESULTS_DIR, "mr_stage_cross_omics_per_gene_summary.csv"),
-  "Cross-omics MR - credible genes (full)" = file.path(CX_RESULTS_DIR, "mr_stage_cross_omics_credible_genes_full.csv"),
   "Cross-omics MR - eQTL-significant genes' mQTL instruments" = file.path(CX_RESULTS_DIR, "mr_stage_eqtl_significant_genes_mqtl_mr.csv")
 )
 

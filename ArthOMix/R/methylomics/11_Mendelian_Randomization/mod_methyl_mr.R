@@ -54,7 +54,7 @@ mmr_data_ui <- function(ns) {
         box(
           width = NULL, title = "Preloaded methylomics MR dataset", status = "primary", solidHeader = FALSE,
           if (METH_DATA_AVAILABLE) tagList(
-            p(class = "submodule-desc", "Reproduces ", strong("script08_mendelian_randomization"), "."),
+            p(class = "submodule-desc", "Reproduces the thesis Chapter 3 MR screen (", strong("GoDMC cis-mQTL instruments, Ishigaki et al. 2022 RA GWAS"), ")."),
             radioButtons(ns("pre_sex"), "Sex stratum", inline = TRUE,
                          choices = c("Female" = "female", "Male" = "male", "Both (union)" = "both"), selected = "female"),
             uiOutput(ns("pre_cpg_ui")),
@@ -256,7 +256,7 @@ mod_methyl_mr_server <- function(id, methyl_dataset, methyl_results = NULL) {
       tagList(
         selectInput(ns("pre_cpgs"), "CpG panel", choices = cpgs, selected = cpgs, multiple = TRUE, width = "100%"),
         p(class = "submodule-desc", style = "font-size:12px; margin-bottom:0;",
-          sprintf("%d CpG(s) - the script07 majority-vote panel (n_votes >= 2) for this stratum.", length(cpgs)))
+          sprintf("%d CpG(s) - every candidate CpG with GoDMC cis-mQTL instruments tested in the thesis MR screen (Chapter 3) for this stratum; Benjamini-Hochberg FDR is taken across this set.", length(cpgs)))
       )
     })
 
@@ -535,7 +535,7 @@ mod_methyl_mr_server <- function(id, methyl_dataset, methyl_results = NULL) {
     observeEvent(input$clump_btn, {
       ist <- instruments_state(); req(ist)
       d <- ist$d[ist$d$retained, , drop = FALSE]
-      validate(need(nrow(d) > 0, "No retained instruments to clump."))
+      arthomix_notify_validate(need(nrow(d) > 0, "No retained instruments to clump."))
 
       if (identical(ist$mode, "preloaded")) {
         counts <- load_default_mr_instrument_counts()
@@ -624,11 +624,11 @@ mod_methyl_mr_server <- function(id, methyl_dataset, methyl_results = NULL) {
         if (nzchar(input$out_eaf %||% "")) fmt_args$eaf_col <- input$out_eaf
         if (nzchar(input$out_n %||% "")) fmt_args$samplesize_col <- input$out_n
         out_fmt <- do.call(TwoSampleMR::format_data, fmt_args)
-        validate(need(nrow(out_fmt) > 0, "No usable rows after formatting the outcome file - check column mapping."))
+        arthomix_notify_validate(need(nrow(out_fmt) > 0, "No usable rows after formatting the outcome file - check column mapping."))
         out_fmt$outcome <- st$outcome_label
 
         harmonised <- tryCatch(TwoSampleMR::harmonise_data(cs$d, out_fmt, action = as.integer(input$harmonise_action %||% "2")), error = function(e) NULL)
-        validate(need(!is.null(harmonised) && nrow(harmonised) > 0,
+        arthomix_notify_validate(need(!is.null(harmonised) && nrow(harmonised) > 0,
           "Harmonisation found no overlapping SNPs between exposure and outcome - check that both use the same SNP identifiers (rsIDs) and that allele columns are mapped correctly."))
 
         summary_counts <- list(
@@ -639,7 +639,7 @@ mod_methyl_mr_server <- function(id, methyl_dataset, methyl_results = NULL) {
           final = sum(harmonised$mr_keep %in% TRUE)
         )
         harmonised <- harmonised[harmonised$mr_keep %in% TRUE, , drop = FALSE]
-        validate(need(nrow(harmonised) > 0, "No instruments survived harmonisation (all ambiguous/unresolvable, e.g. unresolved palindromic SNPs)."))
+        arthomix_notify_validate(need(nrow(harmonised) > 0, "No instruments survived harmonisation (all ambiguous/unresolvable, e.g. unresolved palindromic SNPs)."))
         harmonise_state(list(mode = "upload", harmonised = harmonised, summary = summary_counts,
                               binary_outcome = st$binary_outcome, outcome_label = st$outcome_label))
       }
@@ -692,7 +692,7 @@ mod_methyl_mr_server <- function(id, methyl_dataset, methyl_results = NULL) {
       dat <- hs$harmonised
       selected <- input$mr_methods %||% c("mr_ivw")
       cpgs <- unique(dat$exposure)
-      validate(need(length(cpgs) > 0, "No harmonised instruments to run MR on."))
+      arthomix_notify_validate(need(length(cpgs) > 0, "No harmonised instruments to run MR on."))
 
       results <- withProgress(message = "Running MR", value = 0, {
         out <- lapply(seq_along(cpgs), function(i) {
@@ -708,7 +708,7 @@ mod_methyl_mr_server <- function(id, methyl_dataset, methyl_results = NULL) {
         })
         do.call(rbind, out[!vapply(out, is.null, logical(1))])
       })
-      validate(need(!is.null(results) && nrow(results) > 0, "MR produced no estimable results for the current selection."))
+      arthomix_notify_validate(need(!is.null(results) && nrow(results) > 0, "MR produced no estimable results for the current selection."))
 
       alpha <- 1 - (input$mr_ci_level %||% 0.95)
       z <- stats::qnorm(1 - alpha / 2)

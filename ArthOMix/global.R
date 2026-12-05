@@ -6,6 +6,12 @@ source("data_paths.R")
 ## Shared provenance-record + diagnostics helpers; sourced here (not only via Shiny's R/ auto-load)
 ## so tests and scripts that source global.R alone also get arthomix_null_on_error()/arthomix_quiet().
 source(file.path("R", "provenance.R"))
+## Background jobs and the background GEO fetch (B-007, B-016); sourced here for the same reason
+## as provenance.R.
+source(file.path("R", "bg_job.R"))
+source(file.path("R", "geo_fetch_job.R"))
+## validate() inside observers shows its message as a notification (guide 3.2).
+source(file.path("R", "notify_validate.R"))
 
 if (file.exists(".Renviron")) readRenviron(".Renviron")
 
@@ -41,66 +47,7 @@ options(shiny.maxRequestSize = 3072 * 1024^2)
 
 ARTHOMIX_TX_ML_SEED <- 1234
 
-safe_read_rds <- function(path, max_size_mb = 1024,
-                           allowed_classes = c("matrix", "array", "data.frame", "numeric",
-                                                "integer", "character", "list", "factor")) {
-  if (is.null(path) || !nzchar(path) || !file.exists(path)) {
-    return(list(ok = FALSE, value = NULL, error = "File not found."))
-  }
-  sz_mb <- as.numeric(file.info(path)$size) / (1024^2)
-  if (!is.finite(sz_mb) || sz_mb > max_size_mb) {
-    return(list(ok = FALSE, value = NULL,
-                error = sprintf("This .rds file is larger than the %sMB limit for uploads.", max_size_mb)))
-  }
-  if (!requireNamespace("callr", quietly = TRUE)) {
-    return(list(ok = FALSE, value = NULL, error = "The .rds upload path requires the 'callr' package, which is not installed."))
-  }
-  obj <- tryCatch(
-    callr::r(function(p) readRDS(p), args = list(path), timeout = 60),
-    error = function(e) e
-  )
-  if (inherits(obj, "condition")) {
-    return(list(ok = FALSE, value = NULL, error = "Could not read this .rds file (it may be corrupt, oversized, or in an unsupported format)."))
-  }
-  cls <- class(obj)
-  if (!any(cls %in% allowed_classes)) {
-    return(list(ok = FALSE, value = NULL, error = sprintf(
-      "This .rds file contains a %s object; only plain matrices, data frames, or vectors are accepted here.",
-      paste(cls, collapse = "/"))))
-  }
-  list(ok = TRUE, value = obj, error = NULL)
-}
-
-## Repair gene symbols Excel mangled into dates (e.g. "MARCH1" -> "1-Mar"); all verified in org.Hs.eg.db, SEPT15 excluded.
-ARTHOMIX_EXCEL_DATE_GENE_MAP <- local({
-  mar <- setNames(paste0("MARCH", 1:11), 1:11)
-  sep <- setNames(paste0("SEPT", c(1:12, 14)), c(1:12, 14))
-  dec <- c(`1` = "DEC1")
-  list(Mar = mar, Sep = sep, Dec = dec)
-})
-
-repair_excel_date_gene_symbols <- function(ids) {
-  ids <- as.character(ids)
-  pattern <- "^(\\d{1,2})-(Mar|Sep|Dec)$|^(Mar|Sep|Dec)-(\\d{1,2})$"
-  m <- regmatches(ids, regexec(pattern, ids, ignore.case = TRUE))
-  fixed <- ids
-  n_fixed <- 0L
-  examples <- character(0)
-  for (i in seq_along(m)) {
-    g <- m[[i]]
-    if (length(g) == 0) next
-    if (nzchar(g[2])) { day <- g[2]; mon <- g[3] } else { day <- g[5]; mon <- g[4] }
-    mon <- paste0(toupper(substr(mon, 1, 1)), tolower(substr(mon, 2, 3)))
-    lookup <- ARTHOMIX_EXCEL_DATE_GENE_MAP[[mon]]
-    repl <- unname(lookup[as.character(as.integer(day))])
-    if (!is.na(repl)) {
-      fixed[i] <- repl
-      n_fixed <- n_fixed + 1L
-      if (length(examples) < 5) examples <- c(examples, sprintf("%s -> %s", ids[i], repl))
-    }
-  }
-  list(ids = fixed, n_fixed = n_fixed, examples = examples)
-}
+source(file.path("R", "shared_data_helpers.R"))
 
 ARTHOMIX_ASYNC_AVAILABLE <- requireNamespace("future", quietly = TRUE) && requireNamespace("promises", quietly = TRUE)
 if (ARTHOMIX_ASYNC_AVAILABLE) {
@@ -162,8 +109,11 @@ suppressPackageStartupMessages({
   library(ggraph)
 })
 
-## detectCores() can be NA in containers and WGCNA needs nThreads >= 2, so fall back and floor at 2.
-n_wgcna_cores <- parallel::detectCores()
+## parallel::detectCores() reports the host's cores, not the container's CPU quota (on the
+## 2-vCPU Space it can see dozens), so WGCNA oversubscribed the CPUs. availableCores()
+## honours cgroup quotas and R_PARALLELLY_AVAILABLECORES_FALLBACK. WGCNA needs
+## nThreads >= 2, so floor at 2.
+n_wgcna_cores <- tryCatch(as.integer(future::availableCores()), error = function(e) NA_integer_)
 if (is.na(n_wgcna_cores)) n_wgcna_cores <- 2L
 suppressMessages(
   WGCNA::enableWGCNAThreads(nThreads = max(2, n_wgcna_cores - 2))
@@ -286,7 +236,12 @@ load_default_meth_qc_sexcheck <- function() {
   as.data.frame(data.table::fread(METH_QC_PCA_SEXCHECK_CSV, showProgress = FALSE))
 }
 
-load_default_meth_matrix <- function() {
+## The preloaded beta matrix is 412,492 x 689 doubles (2.2 GB in memory). Two things here used
+## to multiply that (B-008): subsetting to the matched samples copied the whole matrix even when
+## every column already matched, and a background worker that loaded it kept its own cached copy
+## for the life of the worker on top of the main process's. Pass cache = FALSE when calling this
+## from a future/background process; the caller caches the returned value.
+load_default_meth_matrix <- function(cache = TRUE) {
   key <- "meth_default_matrix"
   if (!is.null(.arthomix_cache[[key]])) return(.arthomix_cache[[key]])
   if (!METH_RAW_DATA_AVAILABLE) return(NULL)
@@ -296,11 +251,11 @@ load_default_meth_matrix <- function() {
   pheno$sample <- as.character(pheno$gsm)
 
   common <- intersect(colnames(beta), pheno$sample)
-  beta  <- beta[, common, drop = FALSE]
+  if (!identical(common, colnames(beta))) beta <- beta[, common, drop = FALSE]
   pheno <- pheno[match(common, pheno$sample), , drop = FALSE]
 
   result <- list(beta = beta, pheno = pheno)
-  .arthomix_cache[[key]] <- result
+  if (isTRUE(cache)) .arthomix_cache[[key]] <- result
   result
 }
 
@@ -391,7 +346,9 @@ load_default_meth_coloc_results <- function() {
   as.data.frame(data.table::fread(path, showProgress = FALSE))
 }
 
-load_default_diagnostic_ensemble_votes <- function(sex = c("female", "male")) {
+## Thesis Chapter 3 panel tables (Figure1_<STRATUM>_panel_cpgs.csv): one row per CpG picked by at least two
+## of LASSO / random forest / SVM-RFE, with in_LASSO, in_RF, in_SVMRFE and n_votes. "all" = combined cohort.
+load_default_diagnostic_ensemble_votes <- function(sex = c("female", "male", "all")) {
   sex <- match.arg(sex)
   if (!METH_DATA_AVAILABLE) return(NULL)
   path <- file.path(METH_DIAGNOSTIC_VOTES_DIR, sprintf("ensemble_votes_%s.csv", sex))
@@ -399,20 +356,29 @@ load_default_diagnostic_ensemble_votes <- function(sex = c("female", "male")) {
   as.data.frame(data.table::fread(path, showProgress = FALSE))
 }
 
-load_default_diagnostic_panel_auc <- function(sex = c("female", "male")) {
-  sex <- match.arg(sex)
+## Thesis Chapter 3 diagnostic models (pipeline stage 10, 52_panel_eval.R): for each design x stratum, the
+## AUC of six algorithms on the training fold, nested CV, internal hold-out and external cohorts
+## (GSE111942 for women, E-MTAB-6988), and every panel CpG's own AUC. thesis_diagnostic_designs.csv maps each
+## design to its thesis figure. Read verbatim; nothing is recomputed.
+load_thesis_diagnostic_designs <- function() {
   if (!METH_DATA_AVAILABLE) return(NULL)
-  path <- file.path(METH_DIAGNOSTIC_DIR, sprintf("diagnostic_panel_auc_%s.csv", sex))
+  path <- file.path(METH_DIAGNOSTIC_DIR, "thesis_diagnostic_designs.csv")
   if (!file.exists(path)) return(NULL)
   as.data.frame(data.table::fread(path, showProgress = FALSE))
 }
 
-load_default_diagnostic_perprobe_auc <- function(sex = c("female", "male")) {
-  sex <- match.arg(sex)
+load_thesis_diagnostic_auc <- function(design, stratum) {
   if (!METH_DATA_AVAILABLE) return(NULL)
-  path <- file.path(METH_DIAGNOSTIC_DIR, sprintf("diagnostic_perprobe_auc_%s.csv", sex))
+  path <- file.path(METH_DIAGNOSTIC_DIR, sprintf("diag_auc_%s_%s.csv", design, stratum))
   if (!file.exists(path)) return(NULL)
   as.data.frame(data.table::fread(path, showProgress = FALSE))
+}
+
+load_thesis_diagnostic_cpg_auc <- function(design, stratum) {
+  if (!METH_DATA_AVAILABLE) return(NULL)
+  path <- file.path(METH_DIAGNOSTIC_DIR, sprintf("diag_cpg_auc_%s_%s.csv", design, stratum))
+  if (!file.exists(path)) return(NULL)
+  as.data.frame(data.table::fread(path, showProgress = FALSE, check.names = FALSE))
 }
 
 load_default_diagnostic_train_test <- function() {
@@ -438,25 +404,6 @@ GEO_SOURCES <- list(
 )
 geo_link <- function(gse) paste0("https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=", gse)
 
-collapse_probes_to_genes <- function(eset) {
-  fd <- Biobase::fData(eset)
-  col <- grep("^gene[ ._]?symbol$", colnames(fd), ignore.case = TRUE, value = TRUE)[1]
-  ex <- Biobase::exprs(eset)
-  if (is.na(col)) return(structure(ex, collapsed = FALSE))
-  sym <- as.character(fd[[col]])
-  sym <- repair_excel_date_gene_symbols(sym)$ids
-  keep <- !is.na(sym) & sym != "" & !grepl("///", sym)
-  ex <- ex[keep, , drop = FALSE]; sym <- sym[keep]
-  ok <- rowSums(is.na(ex)) < ncol(ex)
-  ex <- ex[ok, , drop = FALSE]; sym <- sym[ok]
-  if (nrow(ex) == 0) return(structure(ex, collapsed = FALSE))
-  out <- WGCNA::collapseRows(
-    ex, rowGroup = sym, rowID = rownames(ex), method = "MaxMean",
-    connectivityBasedCollapsing = FALSE, connectivityPower = 1,
-    selectFewestMissing = TRUE, thresholdCombine = NA
-  )$datETcollapsed
-  structure(out, collapsed = TRUE)
-}
 
 eset_harmonize_meta <- function(eset, name) {
   pd <- Biobase::pData(eset)

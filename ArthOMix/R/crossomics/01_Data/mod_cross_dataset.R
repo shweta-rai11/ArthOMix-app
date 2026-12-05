@@ -139,7 +139,7 @@ mod_cross_dataset_server <- function(id, cross_dataset, results = NULL, methyl_r
     observeEvent(input$source_mode, { expr_data(NULL); meth_data(NULL) }, ignoreInit = TRUE)
 
     observeEvent(input$use_data_btn, {
-      validate(need(!is.null(expr_data()) || !is.null(meth_data()), "Load your analysis results or upload a file first."))
+      arthomix_notify_validate(need(!is.null(expr_data()) || !is.null(meth_data()), "Load your analysis results or upload a file first."))
       if (!is.null(expr_data())) {
         cross_dataset$user_expr_df <- expr_data()$df
         cross_dataset$user_expr_source <- expr_data()$source

@@ -81,14 +81,34 @@ methyl_norm_bmiq <- function(mat, anno_result, nfit = 50000, nL = 3, tol = 0.001
   failed <- character(0)
   for (s in colnames(m)) {
     res <- tryCatch(wateRmelon::BMIQ(m[, s], design_v, nfit = nfit_used, nL = nL, tol = tol, plots = FALSE, pri = FALSE), error = function(e) e)
-    if (inherits(res, "error")) failed <- c(failed, s) else out[, s] <- res$nbeta
+    ## B-009: only thrown errors used to count as failure, so a sample whose BMIQ output was silently
+    ## full of NA/NaN was reported as normalised. A non-finite value where the input was finite is a failure.
+    bad <- inherits(res, "error") || is.null(res$nbeta) || length(res$nbeta) != nrow(m) ||
+      any(!is.finite(res$nbeta) & is.finite(m[, s]))
+    if (bad) failed <- c(failed, s) else out[, s] <- res$nbeta
   }
-  note <- sprintf("wateRmelon::BMIQ(nfit=%d%s) per sample, on %d Type I/II-annotated probe(s) (%d dropped, no manifest match).%s",
+  ## A matrix that mixes normalised and raw samples must never be returned as a successful normalisation.
+  if (length(failed) > 0) {
+    shown <- paste(utils::head(failed, 5), collapse = ", ")
+    if (length(failed) > 5) shown <- paste0(shown, ", ...")
+    return(list(ok = FALSE, failed_samples = failed,
+                reason = sprintf("BMIQ failed for %d of %d sample(s) (error or missing values in the BMIQ output): %s. No normalized matrix was produced; try another method or check the Type I/II probe counts.",
+                                 length(failed), ncol(m), shown)))
+  }
+  note <- sprintf("wateRmelon::BMIQ(nfit=%d%s) per sample, on %d Type I/II-annotated probe(s) (%d dropped, no manifest match).",
                   nfit_used, if (nfit_used < nfit) sprintf(", reduced from %d - fewer probes of one Infinium type than that", nfit) else "",
-                  sum(keep), dv$n_dropped,
-                  if (length(failed) > 0) sprintf(" %d sample(s) failed and were left unnormalized: %s.", length(failed), paste(failed, collapse = ", ")) else "")
-  sample_ok <- stats::setNames(!(colnames(out) %in% failed), colnames(out))
-  list(ok = TRUE, beta = out, note = note, failed_samples = failed, sample_ok = sample_ok)
+                  sum(keep), dv$n_dropped)
+  sample_ok <- stats::setNames(rep(TRUE, ncol(out)), colnames(out))
+  list(ok = TRUE, beta = out, note = note, failed_samples = character(0), sample_ok = sample_ok)
+}
+
+## Generic guard for every normalisation method: refuse a result that has more missing values than its input.
+methyl_norm_missing_guard <- function(before, after, tol = 0.001) {
+  fb <- mean(is.na(before)); fa <- mean(is.na(after))
+  if (is.finite(fa) && is.finite(fb) && fa > fb + tol) {
+    return(list(ok = FALSE, reason = sprintf("The normalized matrix has %.1f%% missing values (input: %.1f%%). The method produced missing values, so the result was discarded; no normalized data were used.", 100 * fa, 100 * fb)))
+  }
+  list(ok = TRUE)
 }
 
 methyl_norm_pbc <- function(mat, anno_result) {
@@ -367,6 +387,17 @@ methyl_norm_interpretation <- function(v) {
     return(list(status = "warning", text = sprintf(
       "Normalized, but PC1's association with the group column dropped from R² = %.3f to %.3f - review before selecting this result.",
       v$signal_check$r2_before, v$signal_check$r2_after)))
+  }
+  worse <- character(0)
+  if (!is.na(v$ks_before) && !is.na(v$ks_after) && v$ks_after > v$ks_before)
+    worse <- c(worse, sprintf("the Type I/II probe-design bias got worse (KS distance %.3f -> %.3f)", v$ks_before, v$ks_after))
+  if (!is.na(v$mean_cor_before) && !is.na(v$mean_cor_after) && v$mean_cor_after < v$mean_cor_before)
+    worse <- c(worse, sprintf("the mean sample-to-sample correlation fell (%.3f -> %.3f)", v$mean_cor_before, v$mean_cor_after))
+  if (!is.null(v$missing_before) && !is.null(v$missing_after) && is.finite(v$missing_before) && is.finite(v$missing_after) && v$missing_after > v$missing_before + 0.1)
+    worse <- c(worse, sprintf("missing values rose (%.2f%% -> %.2f%%)", v$missing_before, v$missing_after))
+  if (length(worse) > 0) {
+    return(list(status = "warning", text = sprintf(
+      "Normalized, but QC diagnostics got worse: %s. Do not rely on this result without reviewing it; consider another normalization method.", paste(worse, collapse = "; "))))
   }
   improved <- character(0)
   if (!is.na(v$ks_before) && !is.na(v$ks_after) && v$ks_after < v$ks_before) improved <- c(improved, "reduced Type I/II probe-design bias")

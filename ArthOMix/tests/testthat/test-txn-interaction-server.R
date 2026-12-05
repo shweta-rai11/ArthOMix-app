@@ -5,6 +5,8 @@
 suppressWarnings(suppressMessages(
   source_from_app_root("global.R")
 ))
+## tx_limma_weighted_fit() (array-quality-weighted fit shared with the DE tab) lives here
+source_from_app_root(file.path("R", "transcriptomics", "functions", "expression_type.R"))
 source_from_app_root(file.path("R", "transcriptomics", "11_Sex_Interaction_Analysis", "mod_interaction.R"))
 
 interaction_fixture <- function(n_per_cell = 4, sex_col = TRUE, sexes = c("F", "M"), seed = 80) {

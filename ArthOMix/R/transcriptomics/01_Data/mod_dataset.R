@@ -76,23 +76,6 @@ mod_dataset_ui <- function(id) {
             column(3, actionButton(ns("geo_fetch_btn"), "Fetch", icon = icon("download"), class = "btn-primary btn-sm", width = "100%"))
           ),
 
-          tags$script(HTML(sprintf(
-            "document.addEventListener('click', function(e) {
-               var btn = e.target.closest('#%s');
-               if (!btn) return;
-               var statusDiv = document.getElementById('%s');
-               if (!statusDiv) return;
-               btn.disabled = true;
-               statusDiv.innerHTML = '<div class=\"empty-note\"><i class=\"fas fa-spinner fa-spin\" role=\"presentation\"></i> Fetching from NCBI GEO - this can take a few seconds to a couple of minutes. Please don\\'t navigate away or click Fetch again.</div>';
-               var observer = new MutationObserver(function() {
-                 var liveBtn = document.getElementById('%s');
-                 if (liveBtn) liveBtn.disabled = false;
-                 observer.disconnect();
-               });
-               observer.observe(statusDiv, { childList: true, subtree: true });
-             });",
-            ns("geo_fetch_btn"), ns("geo_fetch_status"), ns("geo_fetch_btn")
-          ))),
           uiOutput(ns("geo_fetch_status")),
           uiOutput(ns("geo_platform_ui")),
           uiOutput(ns("geo_column_mapping")),
@@ -194,15 +177,27 @@ geo_acc_text <- function(acc, timeout_s = 10) {
   tryCatch(httr::content(resp, "text", encoding = "UTF-8"), error = function(e) NULL)
 }
 
-## NA = could not check (network issue) - callers must not treat NA as "does not exist", or a
-## transient failure on this side-check would block a fetch GEOquery itself could still complete.
-geo_series_exists <- function(acc) {
-  txt <- geo_acc_text(acc)
-  if (is.null(txt)) return(NA)
-  ## A hit is its own line ("^SERIES = GSExxxxx"); a miss returns NCBI's HTML error page instead,
-  ## so match line-by-line rather than anchoring ^/$ to the whole (multi-line) response body.
-  lines <- strsplit(txt, "\r?\n")[[1]]
-  any(grepl(paste0("^\\^SERIES = ", acc, "\\s*$"), lines))
+## What an upload silently loses when the matrix and the sample sheet are aligned: IDs present on
+## only one side are dropped, and missing expression values are kept as NA. Say so (B-006).
+## Returns NULL when nothing was dropped or missing.
+upload_alignment_note <- function(expr_ids, meta_ids, kept_expr) {
+  meta_ids <- meta_ids[!is.na(meta_ids)]
+  only_expr <- setdiff(expr_ids, meta_ids)
+  only_meta <- setdiff(meta_ids, expr_ids)
+  n_na <- sum(is.na(kept_expr))
+  show_ids <- function(x) {
+    if (length(x) <= 5) paste(x, collapse = ", ") else sprintf("%s and %d more", paste(x[1:5], collapse = ", "), length(x) - 5)
+  }
+  parts <- character(0)
+  if (length(only_expr)) parts <- c(parts, sprintf(
+    "%d expression-matrix column(s) had no row in the sample sheet and were dropped: %s.", length(only_expr), show_ids(only_expr)))
+  if (length(only_meta)) parts <- c(parts, sprintf(
+    "%d sample-sheet row(s) had no column in the expression matrix and were dropped: %s.", length(only_meta), show_ids(only_meta)))
+  if (n_na > 0) parts <- c(parts, sprintf(
+    "%s expression value(s) are missing (NA) in the loaded matrix (%.2f%% of cells); methods that cannot handle NA will drop the affected genes or samples.",
+    format(n_na, big.mark = ","), 100 * n_na / length(kept_expr)))
+  if (!length(parts)) return(NULL)
+  paste(parts, collapse = " ")
 }
 
 ## RNA-seq series usually publish an empty series matrix and put the real counts in a
@@ -702,9 +697,10 @@ mod_dataset_server <- function(id, dataset) {
           sprintf("The metadata sample-ID column has duplicate value(s) matching expression-matrix columns: %s. Make sample IDs unique before loading.", paste(dup_ids, collapse = ", "))
         ))
 
+        align_note <- upload_alignment_note(colnames(expr), meta$sample, expr[, common, drop = FALSE])
         expr <- expr[, common, drop = FALSE]
         meta <- meta[match(common, meta$sample), , drop = FALSE]
-        list(expr = expr, meta = meta, type_note = checked$note)
+        list(expr = expr, meta = meta, type_note = checked$note, align_note = align_note)
       }, error = function(e) e)
 
       if (inherits(result, "error")) {
@@ -724,44 +720,17 @@ mod_dataset_server <- function(id, dataset) {
                 sprintf("Loaded %s genes across %s samples, as-is. Every sub-module now runs on this dataset.",
                         format(nrow(result$expr), big.mark = ","), ncol(result$expr))),
             duplicate_feature_note(n_dup),
-            if (!is.null(result$type_note) && nzchar(result$type_note)) div(class = "empty-note", icon("triangle-exclamation"), result$type_note)
+            if (!is.null(result$type_note) && nzchar(result$type_note)) div(class = "empty-note", icon("triangle-exclamation"), result$type_note),
+            if (!is.null(result$align_note)) div(class = "empty-note", icon("triangle-exclamation"), result$align_note)
           )
         )
       }
     })
 
-    geo_fetch_result <- eventReactive(input$geo_fetch_btn, {
-      if (!requireNamespace("GEOquery", quietly = TRUE)) {
-        return(simpleError("The GEOquery package is not installed in this deployment. Install it with BiocManager::install(\"GEOquery\") to enable fetching by GEO accession, or use \"Upload your own data\" instead."))
-      }
-      acc <- toupper(trimws(input$geo_accession %||% ""))
-      if (!grepl("^GSE[0-9]+$", acc)) {
-        return(simpleError("Enter a valid GEO Series accession, e.g. GSE12345."))
-      }
-      ## Fails fast on a nonexistent/mistyped accession with a clear message. NA (network issue on
-      ## this side-check) falls through to the getGEO attempt below rather than blocking it.
-      exists <- geo_series_exists(acc)
-      if (isFALSE(exists)) {
-        return(simpleError(sprintf(
-          "%s was not found on GEO. Check the accession number - it should be an existing Series (GSExxxxx), not a Sample (GSM) or Platform (GPL) ID, and not a typo.",
-          acc)))
-      }
-      tryCatch({
-        gpl_skipped <- FALSE
-        gset <- tryCatch(
-          suppressMessages(GEOquery::getGEO(acc, GSEMatrix = TRUE)),
-          error = function(e) {
-            if (!grepl("series_data_table_begin", conditionMessage(e), fixed = TRUE)) stop(e)
-            gpl_skipped <<- TRUE
-            suppressMessages(GEOquery::getGEO(acc, GSEMatrix = TRUE, getGPL = FALSE))
-          }
-        )
-        if (!is.list(gset) || length(gset) == 0) {
-          stop(paste(acc, "returned no series matrix from GEO - check the accession is a Series (GSExxxxx), not a Sample (GSM) or Platform (GPL) ID."))
-        }
-        list(acc = acc, platforms = gset, gpl_skipped = gpl_skipped)
-      }, error = function(e) e)
-    })
+    ## Runs in a background R process with a time limit and a Cancel button (B-007), so a
+    ## slow NCBI response no longer freezes the app for every visitor.
+    geo_fetch <- arthomix_geo_fetch_controller(input, session)
+    geo_fetch_result <- geo_fetch$result
 
     output$geo_platform_ui <- renderUI({
       res <- geo_fetch_result()
@@ -807,8 +776,11 @@ mod_dataset_server <- function(id, dataset) {
     })
 
     output$geo_fetch_status <- renderUI({
+      running_ui <- geo_fetch$status_ui()
+      if (!is.null(running_ui)) return(running_ui)
       req(input$geo_fetch_btn)
       res <- geo_fetch_result()
+      req(res)
       if (inherits(res, "error")) {
         return(div(class = "empty-note", icon("triangle-exclamation"), paste("Could not fetch from GEO:", conditionMessage(res))))
       }

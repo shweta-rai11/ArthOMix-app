@@ -84,7 +84,33 @@ pp_cohort_choices <- function() {
 }
 
 
+## Whether a dataset has already been through batch correction. An explicit flag wins; the bundled
+## merged reference cohort is stored already corrected.
+pp_dataset_is_batch_corrected <- function(dataset) {
+  flag <- dataset$batch_corrected
+  if (!is.null(flag) && length(flag) == 1 && !is.na(flag)) return(isTRUE(flag))
+  isTRUE(dataset$is_bundled_reference)
+}
+
+## NULL when a run may proceed; otherwise the message that stops a second, unconfirmed correction.
+pp_double_correction_message <- function(input_corrected, skip, confirmed) {
+  if (!isTRUE(input_corrected) || isTRUE(skip) || isTRUE(confirmed)) return(NULL)
+  paste("This dataset is already batch-corrected. Correcting it a second time can remove real biological signal",
+        "and distort the data. Tick \"Skip batch correction (normalise only)\" to keep the existing correction,",
+        "or tick \"I understand - correct this dataset again\" to proceed anyway.")
+}
+
+pp_meta_batch_note <- function(input_corrected = FALSE) {
+  if (isTRUE(input_corrected)) {
+    return(paste("The merged input was already batch-corrected before this analysis, so study-wise results are not free of",
+                 "correction: each study is modelled separately, but the data carry the earlier batch adjustment."))
+  }
+  paste("No batch correction is applied: each study is modelled separately, so technical differences can't be mistaken for",
+        "biology as they can after pooling. Cost: lower power than a compatible pooled analysis.")
+}
+
 pp_preloaded_read <- function(choice_id, log2_choice, dataset = NULL) {
+  batch_corrected <- FALSE
   if (identical(choice_id, "__current__")) {
     ## Prefers the Dataset tab's staged preview, falls back to the active dataset.
     use_expr <- dataset$staged_expr %||% dataset$expr
@@ -95,12 +121,14 @@ pp_preloaded_read <- function(choice_id, log2_choice, dataset = NULL) {
     expr <- use_expr
     meta <- use_meta
     label <- use_label %||% "Currently Loaded Dataset"
+    batch_corrected <- pp_dataset_is_batch_corrected(dataset)
   } else {
     gse <- choice_id
     if (identical(gse, default_dataset_entry$id)) {
       ## Already merged and batch-corrected - no raw file to read for this one.
       d <- load_default_dataset()
       expr <- d$expr; meta <- d$meta
+      batch_corrected <- TRUE
     } else if (identical(gse, "GSE89408")) {
       d <- load_individual_dataset(gse)
       validate(need(!is.null(d), paste("Raw data for", gse, "was not found on disk.")))
@@ -138,7 +166,7 @@ pp_preloaded_read <- function(choice_id, log2_choice, dataset = NULL) {
   list(label = label, expr = as.matrix(expr), meta = meta,
        n_samples_before = n_samples_before, n_samples_after = ncol(expr),
        n_genes_before = n_genes_before, n_genes_after = nrow(expr),
-       log2_applied = needs_log)
+       log2_applied = needs_log, batch_corrected = batch_corrected)
 }
 
 ## UI
@@ -658,7 +686,8 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
         d <- load_default_dataset()
         meta <- d$meta
         if (!"batch" %in% colnames(meta) || all(is.na(meta$batch))) meta$batch <- meta$dataset
-        return(list(expr = d$expr, meta = meta, sources = PP_TRAINING_COHORT_LABEL, n_dup_features = 0L))
+        return(list(expr = d$expr, meta = meta, sources = PP_TRAINING_COHORT_LABEL, n_dup_features = 0L,
+                    batch_corrected = TRUE))
       }
       parts <- lapply(PP_TRAINING_GEO_IDS, function(gse) {
         eset <- get_raw_eset(gse)
@@ -846,7 +875,9 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
     )
 
     ## Triggered by either "Merge datasets" or the example-path button.
+    ## A list() trigger is never NULL, so wait for a real click on either button (B-002).
     merged <- eventReactive(list(input$merge_btn, input$merge_use_example_btn), {
+      req(sum(c(input$merge_btn, input$merge_use_example_btn), na.rm = TRUE) > 0)
       if (identical(input$merge_mode, "example")) {
         return(example_live_merge())
       }
@@ -860,7 +891,7 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
         
         expr_dedup <- x$expr[!duplicated(rownames(x$expr)), , drop = FALSE]
         return(list(expr = expr_dedup, meta = meta, sources = x$label, n_dup_features = n_dup_features,
-                    log2_applied = isTRUE(x$log2_applied)))
+                    log2_applied = isTRUE(x$log2_applied), batch_corrected = isTRUE(x$batch_corrected)))
       }
       sets <- lapply(lst, function(x) rownames(x$expr))
       common <- Reduce(intersect, sets)
@@ -883,8 +914,9 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
       validate(need(identical(colnames(merged_expr), merged_meta$sample),
                     "Internal error: merged expression columns and metadata sample order do not match. Please report this as a bug."))
       list(expr = merged_expr, meta = merged_meta, sources = paste(vapply(lst, `[[`, character(1), "label"), collapse = " + "), n_dup_features = n_dup_features,
-           log2_applied = all(vapply(lst, function(x) isTRUE(x$log2_applied), logical(1))))
-    }, ignoreInit = TRUE)
+           log2_applied = all(vapply(lst, function(x) isTRUE(x$log2_applied), logical(1))),
+           batch_corrected = any(vapply(lst, function(x) isTRUE(x$batch_corrected), logical(1))))
+    })
 
     output$merge_summary_ui <- renderUI({
       if (!isTRUE((input$merge_btn %||% 0) > 0) && !isTRUE((input$merge_use_example_btn %||% 0) > 0)) {
@@ -1001,6 +1033,11 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
             selectInput(ns("protect_cols"), "Biological covariates to protect (won't be treated as batch)",
                         choices = cols, selected = protect_default, multiple = TRUE),
             checkboxInput(ns("skip_combat"), "Skip batch correction (normalise only)", value = FALSE),
+            if (isTRUE(m$batch_corrected)) tagList(
+              div(class = "empty-note", icon("triangle-exclamation"),
+                  "This dataset is already batch-corrected. Tick \"Skip batch correction\" above, or confirm below to correct it a second time."),
+              checkboxInput(ns("recorrect_confirm"), "I understand - correct this dataset again", value = FALSE)
+            ),
             tags$hr(),
             checkboxInput(ns("show_advanced"), strong("Show advanced batch-correction options"), value = FALSE),
             conditionalPanel(
@@ -1147,6 +1184,9 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
         norm_method <- input$norm_method %||% "auto"
         skip_combat <- isTRUE(input$skip_combat)
         already_corrected <- FALSE
+        input_batch_corrected <- isTRUE(m$batch_corrected)
+        dc_msg <- pp_double_correction_message(input_batch_corrected, skip_combat, isTRUE(input$recorrect_confirm))
+        validate(need(is.null(dc_msg), dc_msg %||% ""))
 
         if (identical(norm_method, "tmm")) {
           ## TMM + log2-CPM for raw RNA-seq: edgeR::filterByExpr() by group, then calcNormFactors(TMM).
@@ -1398,7 +1438,9 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
         skip_combat = skip_combat, combat_prior = combat_prior,
         combat_mean_only = combat_mean_only, sources = sources, correction_method = correction_method,
         n_excluded_outliers = n_excluded_outliers, use_batch2 = use_batch2, ref_batch = ref_batch,
-        combat_fallback_note = combat_fallback_note
+        combat_fallback_note = combat_fallback_note,
+        input_batch_corrected = input_batch_corrected,
+        batch_corrected = input_batch_corrected || !skip_combat
       )
     })
 
@@ -1651,6 +1693,7 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
       
       dataset$source_type <- if (was_uploaded) "uploaded" else if (was_geo) "geo" else "preloaded"
       dataset$is_bundled_reference <- FALSE
+      dataset$batch_corrected <- isTRUE(res$batch_corrected)
       ## TMM outputs log2-CPM; otherwise data is log-scale only if log2 was applied upstream.
       if (identical(res$norm_method %||% "auto", "tmm") || isTRUE(res$input_log2_applied)) {
         dataset$declared_data_type <- "logtransformed"
@@ -1839,7 +1882,7 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
         seed = NULL, packages = c("limma", "edgeR")
       ))
       res
-    }, ignoreInit = TRUE)
+    })
 
     output$meta_summary_ui <- renderUI({
       r <- tryCatch(meta_result(), error = arthomix_null_on_error)
@@ -1852,7 +1895,7 @@ mod_preprocessing_server <- function(id, dataset, results = NULL) {
         p(strong(format(nrow(r$table), big.mark = ",")), " genes measured in at least two studies; ",
           strong(format(n_sig, big.mark = ",")), sprintf(" with pooled FDR < 0.05 (%s vs %s).", r$comp_group, r$ref_group)),
         p(strong(format(n_het, big.mark = ",")), " genes show substantial between-study heterogeneity (I2 > 50%) - interpret their pooled effect with caution."),
-        p(class = "submodule-desc", "No batch correction applied: each study is modelled separately, so technical differences can't be mistaken for biology as they can after pooling. Cost: lower power than a compatible pooled analysis.")
+        p(class = "submodule-desc", pp_meta_batch_note(isTRUE(tryCatch(merged()$batch_corrected, error = function(e) FALSE))))
       )
     })
 

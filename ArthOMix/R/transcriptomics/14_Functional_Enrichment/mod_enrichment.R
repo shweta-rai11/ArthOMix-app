@@ -99,6 +99,24 @@ build_wgcna_hub_lookup <- function() {
   }
 }
 
+## Background universe for the enrichment test: the measured rows mapped with the
+## same alias-aware cx_harmonize_gene_ids() as the input list, so a row named with
+## an outdated symbol (CXorf23 -> BCLAF3, C5orf30 -> MACIR) stays in the universe
+## (validation 2026-12-03, B-004).
+enrich_universe_entrez <- function(row_ids) {
+  row_ids <- unique(as.character(row_ids))
+  row_ids <- row_ids[!is.na(row_ids) & nzchar(trimws(row_ids))]
+  harm <- cx_harmonize_gene_ids(row_ids)
+  if (!isTRUE(harm$ok)) return(list(ok = FALSE, error = harm$error, entrez = character(0), n_measured = length(row_ids)))
+  mapped <- harm$df$match_type %in% c("exact_symbol", "exact_entrez", "exact_ensembl", "alias_resolved") & !is.na(harm$df$entrez_id)
+  list(ok = TRUE, error = NULL, entrez = unique(harm$df$entrez_id[mapped]), n_measured = length(row_ids))
+}
+
+enrich_universe_label <- function(n_mapped) {
+  sprintf("%s measured genes mapped to Entrez IDs; the test background is those annotated in the selected database (see BgRatio)",
+          format(n_mapped, big.mark = ","))
+}
+
 mod_enrichment_ui <- function(id) {
   ns <- NS(id)
   wrap_id <- ns("wrap")
@@ -296,7 +314,7 @@ mod_enrichment_server <- function(id, dataset, results = NULL) {
       sex_label <- input$panel_sex %||% "female"
       if (identical(src, "cross_ancestry") && identical(sex_label, "pooled")) sex_label <- "female"
       p <- panel_fns[[src]](sex_label)
-      validate(need(length(p$genes) > 0, "No genes available for this panel/sex."))
+      arthomix_notify_validate(need(length(p$genes) > 0, "No genes available for this panel/sex."))
       updateTextAreaInput(session, "gene_list", value = paste(p$genes, collapse = "\n"))
     })
 
@@ -307,7 +325,9 @@ mod_enrichment_server <- function(id, dataset, results = NULL) {
       genes_raw <- genes_raw[nzchar(genes_raw)]
       validate(need(length(genes_raw) > 0, "Paste gene symbols below (one per line or comma separated), or load a panel above."))
 
-      genes <- unique(toupper(genes_raw))
+      ## De-duplicate case-insensitively but keep the user's own spelling for messages;
+      ## cx_harmonize_gene_ids() matches symbols case-insensitively.
+      genes <- unique(genes_raw[!duplicated(toupper(genes_raw))])
       validate(need(length(genes) >= 3, sprintf(
         "Provide at least 3 distinct gene symbols (got %d after removing duplicates).", length(genes)
       )))
@@ -322,12 +342,9 @@ mod_enrichment_server <- function(id, dataset, results = NULL) {
         length(genes), length(unmapped_genes), paste(utils::head(unmapped_genes, 10), collapse = ", ")
       )))
 
-      universe_symbols <- rownames(dataset$expr)
-      map <- suppressMessages(AnnotationDbi::select(
-        org.Hs.eg.db, keys = universe_symbols, keytype = "SYMBOL", columns = "ENTREZID"
-      ))
-      map <- map[!is.na(map$ENTREZID) & !duplicated(map$SYMBOL), ]
-      universe_entrez <- unique(map$ENTREZID)
+      universe <- enrich_universe_entrez(rownames(dataset$expr))
+      validate(need(isTRUE(universe$ok), universe$error %||% "Gene identifier mapping is unavailable in this deployment."))
+      universe_entrez <- universe$entrez
       validate(need(length(universe_entrez) > 0, "The currently loaded dataset has no genes that map to an Entrez ID - cannot build a background/universe."))
 
       mapped_df$in_universe <- mapped_df$entrez_id %in% universe_entrez
@@ -407,12 +424,12 @@ mod_enrichment_server <- function(id, dataset, results = NULL) {
         n_duplicates_removed = length(genes_raw) - length(genes),
         n_mapped = nrow(mapped_df), n_tested = length(gene_entrez),
         unmapped_genes = unmapped_genes, excluded_not_measured = excluded_not_measured,
-        universe_label = sprintf("%s gene(s) measured in the currently loaded dataset", format(length(universe_entrez), big.mark = ",")),
+        universe_label = enrich_universe_label(length(universe_entrez)),
         gene_cards = fetch_gene_cards(genes),
         string_png = fetch_string_network_png(genes),
         hub_table = hub_table
       )
-    }, ignoreInit = TRUE)
+    })
 
     observeEvent(result(), {
       r <- result()
@@ -426,7 +443,7 @@ mod_enrichment_server <- function(id, dataset, results = NULL) {
         n_significant = sum(r$table$qvalue < (input$qval_cut %||% 0.05), na.rm = TRUE),
         top_terms = utils::head(r$table$Description, 10)
       )
-    }, ignoreInit = TRUE)
+    })
 
     enrich_has_run <- reactiveVal(FALSE)
     observeEvent(input$run_btn, enrich_has_run(TRUE), ignoreInit = TRUE)

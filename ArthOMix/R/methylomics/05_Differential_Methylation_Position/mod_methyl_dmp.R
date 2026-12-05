@@ -25,6 +25,52 @@ mod_methyl_dmp_filter <- function(df, fdr_col, effect_col, fdr_max, effect_min, 
   df[keep, , drop = FALSE]
 }
 
+## Direction of a delta-beta: exactly 0 is neither hyper- nor hypomethylated ("none"); NA stays NA.
+methyl_direction_label <- function(dbeta) {
+  ifelse(is.na(dbeta), NA_character_, ifelse(dbeta > 0, "hyper", ifelse(dbeta < 0, "hypo", "none")))
+}
+
+## Summary counts at an FDR and |delta-beta| threshold. A delta-beta of 0 is never counted as hyper or hypo,
+## even when the effect threshold is 0.
+methyl_count_hyper_hypo <- function(dbeta, fdr, fdr_max = 0.05, effect_min = 0) {
+  sig <- !is.na(fdr) & fdr <= fdr_max & !is.na(dbeta) & abs(dbeta) >= effect_min
+  list(n_sig = sum(sig), n_hyper = sum(sig & dbeta > 0), n_hypo = sum(sig & dbeta < 0))
+}
+
+## bacon (van Iterson et al. 2017) models z-scores. limma moderated t-statistics have heavier tails, so they
+## are first converted with limma::zscoreT() using the same fit's df.total. bacon's p-values are used only
+## when the cohort is large enough (n_samples >= min_n), bacon ran, and it estimates inflation > 1;
+## otherwise the limma p-values are returned unchanged. `reason` says which p-value was used and why.
+methyl_bacon_adjust <- function(t, df, p_limma, n_samples, min_n = 40) {
+  out <- list(p = p_limma, used_bacon = FALSE, inflation = NA_real_, bias = NA_real_, reason = "")
+  z <- tryCatch(limma::zscoreT(as.numeric(t), df = df), error = function(e) NULL)
+  ok <- if (is.null(z)) logical(0) else is.finite(z)
+  bc <- NULL
+  if (sum(ok) >= 100 && requireNamespace("bacon", quietly = TRUE)) {
+    bc <- tryCatch(bacon::bacon(teststatistics = z[ok], verbose = FALSE), error = function(e) NULL)
+  }
+  if (is.null(bc)) {
+    out$reason <- if (sum(ok) < 100) sprintf("bacon was not run (%d finite test statistics; at least 100 are needed); limma p-values used.", sum(ok))
+                  else "bacon could not fit a bias/inflation model on these test statistics; limma p-values used."
+    return(out)
+  }
+  out$inflation <- as.numeric(bacon::inflation(bc))
+  out$bias <- as.numeric(bacon::bias(bc))
+  if (n_samples < min_n) {
+    out$reason <- sprintf("limma p-values used: bacon correction is applied only with at least %d samples (this analysis has %d); bacon inflation %.2f is shown for information.",
+                          min_n, as.integer(n_samples), out$inflation)
+  } else if (!is.finite(out$inflation) || out$inflation <= 1) {
+    out$reason <- sprintf("limma p-values used: bacon estimated no inflation (%.2f <= 1).", out$inflation)
+  } else {
+    p <- rep(NA_real_, length(z))
+    p[ok] <- as.numeric(bacon::pval(bc))
+    out$p <- p
+    out$used_bacon <- TRUE
+    out$reason <- sprintf("bacon-corrected p-values used (inflation %.2f, bias %.3f, %d samples).", out$inflation, out$bias, as.integer(n_samples))
+  }
+  out
+}
+
 mod_methyl_dmp_volcano <- function(df, effect_col, p_col, effect_label, fdr_max, effect_min) {
   df$neglog10p <- -log10(pmax(df[[p_col]], .Machine$double.xmin))
   df$sig <- !is.na(df[[p_col]]) & df[[p_col]] <= fdr_max & abs(df[[effect_col]]) >= effect_min
@@ -217,9 +263,16 @@ mod_methyl_sva_fit <- function(m, grp, cov_df, sv_topn = 20000) {
     error = function(e) NULL
   )
 
+  ## Cap the number of surrogate variables at one per 10 residual degrees of freedom, so SVA cannot
+  ## absorb most of the residual variance in a small cohort.
+  n_sv_cap <- as.integer(max(0, floor((ncol(m) - ncol(mod1)) / 10)))
+  n_sv_estimated <- if (!is.null(sv_obj) && !is.null(sv_obj$n.sv)) as.integer(sv_obj$n.sv) else 0L
+  n_sv_use <- min(n_sv_estimated, n_sv_cap)
+  sv_capped <- n_sv_estimated > n_sv_cap
+
   sv_mat <- NULL
-  if (!is.null(sv_obj) && !is.null(sv_obj$n.sv) && sv_obj$n.sv > 0 && !is.null(sv_obj$sv) && NCOL(sv_obj$sv) > 0) {
-    sv_mat <- as.matrix(sv_obj$sv)[, seq_len(sv_obj$n.sv), drop = FALSE]
+  if (n_sv_use > 0 && !is.null(sv_obj$sv) && NCOL(sv_obj$sv) > 0) {
+    sv_mat <- as.matrix(sv_obj$sv)[, seq_len(min(n_sv_use, NCOL(sv_obj$sv))), drop = FALSE]
     colnames(sv_mat) <- paste0("SV", seq_len(ncol(sv_mat)))
   }
 
@@ -241,7 +294,12 @@ mod_methyl_sva_fit <- function(m, grp, cov_df, sv_topn = 20000) {
     design <- design[, seq_len(ncol(design) - 1), drop = FALSE]
   }
 
-  list(design = design, n_sv = n_sv)
+  sv_note <- if (sv_capped) {
+    sprintf("sva estimated %d surrogate variable(s); capped at %d (one per 10 residual degrees of freedom: floor((%d samples - %d model columns) / 10)).",
+            n_sv_estimated, n_sv_cap, ncol(m), ncol(mod1))
+  } else NULL
+  list(design = design, n_sv = n_sv, n_sv_estimated = n_sv_estimated, n_sv_cap = n_sv_cap,
+       sv_capped = sv_capped, sv_note = sv_note)
 }
 
 mod_methyl_dmp_sex_col <- function(sheet) {
@@ -476,7 +534,7 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
         fdr = input$sva_fdr %||% 0.05, dbeta = input$sva_dbeta %||% 0,
         direction = if (identical(input$sva_direction, "any")) NULL else input$sva_direction
       )
-    }, ignoreInit = TRUE)
+    })
 
     sva_has_run <- reactiveVal(FALSE)
     observeEvent(input$sva_run_btn, sva_has_run(TRUE), ignoreInit = TRUE)
@@ -592,9 +650,11 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
         tt <- limma::topTable(fit2, number = Inf, sort.by = "P")
 
         incProgress(0.2, detail = "bacon bias/inflation correction")
-        bc <- tryCatch(bacon::bacon(teststatistics = tt$t, verbose = FALSE),
-                        error = function(e) validate(need(FALSE, paste("bacon could not fit a bias/inflation model on these test statistics:", conditionMessage(e)))))
-        p_bacon <- as.numeric(bacon::pval(bc))
+        ## bacon needs z-scores: convert the moderated t with the same fit's df.total; bacon p only when n >= 40 and inflation > 1.
+        df_total <- fit2$df.total
+        if (length(df_total) > 1) df_total <- df_total[match(rownames(tt), rownames(fit2$coefficients))]
+        bac <- methyl_bacon_adjust(tt$t, df = df_total, p_limma = tt$P.Value, n_samples = ncol(m))
+        p_bacon <- as.numeric(bac$p)
         fdr <- stats::p.adjust(p_bacon, method = "BH")
 
         beta_ref <- rowMeans(beta_scale[, grp == input$svalive_ref, drop = FALSE], na.rm = TRUE)
@@ -616,7 +676,7 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
           df$pos[hit] <- a[df$cpg[hit], "pos"]
           df$gene[hit] <- a[df$cpg[hit], "gene"]
         }
-        df$direction <- ifelse(df$dbeta > 0, "hyper", "hypo")
+        df$direction <- methyl_direction_label(df$dbeta)
 
         cov_names <- if (!is.null(cov_df)) colnames(cov_df) else character(0)
         cov_names_display <- mod_methyl_dmp_covariate_display(cov_names)
@@ -637,7 +697,9 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
           dataset_source = methyl_dataset$source %||% "(unnamed)",
           beta_scale = beta_scale, grp = grp,
           lambda_gc = mod_methyl_lambda_gc(df$p_raw),
-          lambda_bacon = bacon::inflation(bc), bias_bacon = bacon::bias(bc),
+          lambda_bacon = bac$inflation, bias_bacon = bac$bias,
+          bacon_used = bac$used_bacon, bacon_reason = bac$reason,
+          sv_capped = isTRUE(sv_fit$sv_capped), sv_note = sv_fit$sv_note,
           run_at = Sys.time()
         )
       }
@@ -671,8 +733,9 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
       req(svalive_has_run(), svalive_result())
       r <- svalive_result()
       n_sig <- svalive_sig_count()
-      n_hyper <- sum(!is.na(r$df$fdr) & r$df$fdr <= (input$svalive_fdr %||% 0.05) & r$df$dbeta >= (input$svalive_dbeta %||% 0), na.rm = TRUE)
-      n_hypo  <- sum(!is.na(r$df$fdr) & r$df$fdr <= (input$svalive_fdr %||% 0.05) & -r$df$dbeta >= (input$svalive_dbeta %||% 0), na.rm = TRUE)
+      hh <- methyl_count_hyper_hypo(r$df$dbeta, r$df$fdr, input$svalive_fdr %||% 0.05, input$svalive_dbeta %||% 0)
+      n_hyper <- hh$n_hyper
+      n_hypo  <- hh$n_hypo
 
       tagList(
         div(class = "card",
@@ -684,9 +747,13 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
             if (length(r$covariates) > 0) p(strong("Covariates: "), paste(r$covariates, collapse = ", ")) else p(class = "submodule-desc", "No covariates selected."),
             if (!is.null(r$celltype_note)) p(class = "empty-note", icon("circle-info"), r$celltype_note),
             p(strong("Surrogate variables: "), r$n_sv,
-              if (r$n_sv == 0) " - none were estimated for this cohort; results below are bacon-corrected but not SVA-adjusted." else ""),
+              if (r$n_sv == 0) " - none entered the model for this cohort; results below are not SVA-adjusted." else ""),
+            if (!is.null(r$sv_note)) p(class = "empty-note", icon("triangle-exclamation"), r$sv_note),
+            if (!is.null(r$bacon_reason)) p(class = "empty-note", icon("circle-info"), strong("P-values: "), r$bacon_reason),
             if ((r$n_ref < 10 || r$n_comp < 10))
               p(class = "empty-note", icon("triangle-exclamation"), "One or both groups have fewer than 10 samples - results may be underpowered, and surrogate-variable estimation is less reliable at this scale."),
+            if ((r$n_ref < 20 || r$n_comp < 20))
+              p(class = "empty-note", icon("triangle-exclamation"), "Fewer than 20 samples per group: surrogate-variable estimates are unstable at this size, so the number used is capped."),
             p(class = "submodule-desc", sprintf("%s Probes tested after QC filters: %s of %s.",
                                                   paste(c(r$missing_note, r$variance_note, r$snp_note), collapse = " "),
                                                   format(r$n_probes_tested, big.mark = ","), format(r$n_probes_before_filter, big.mark = ",")))
@@ -694,8 +761,8 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
         div(class = "card",
             div(class = "card-title", icon("gauge-high"), "Genomic inflation diagnostic"),
             p(strong("Genomic inflation factor before bacon (λ): "), if (is.na(r$lambda_gc)) "not available" else sprintf("%.2f", r$lambda_gc)),
-            p(strong("bacon inflation: "), sprintf("%.2f", r$lambda_bacon), " | ", strong("bacon bias: "), sprintf("%.3f", r$bias_bacon),
-              " - bacon's own bias/inflation estimates on the corrected test statistics; 1.0 inflation and 0 bias indicate a well-calibrated model."),
+            p(strong("bacon inflation: "), if (is.finite(r$lambda_bacon)) sprintf("%.2f", r$lambda_bacon) else "not available", " | ", strong("bacon bias: "), if (is.finite(r$bias_bacon)) sprintf("%.3f", r$bias_bacon) else "not available",
+              " - bacon's own bias/inflation estimates on the z-transformed moderated t-statistics; 1.0 inflation and 0 bias indicate a well-calibrated model. ", r$bacon_reason %||% ""),
             withSpinner(plotOutput(ns("svalive_qq"), height = 320), color = "#2563EB", type = 6)
         ),
         div(class = "card",
@@ -972,7 +1039,7 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
         df$pos[hit] <- a[df$cpg[hit], "pos"]
         df$gene[hit] <- a[df$cpg[hit], "gene"]
       }
-      df$direction <- ifelse(df$dbeta > 0, "hyper", "hypo")
+      df$direction <- methyl_direction_label(df$dbeta)
 
       cov_names_display <- mod_methyl_dmp_covariate_display(cov_names)
       design_formula <- sprintf("Methylation ~ %s%s", input$live_group_col,
@@ -1023,8 +1090,9 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
       req(live_has_run(), live_result())
       r <- live_result()
       n_sig <- live_sig_count()
-      n_hyper <- sum(!is.na(r$df$fdr) & r$df$fdr <= (input$live_fdr %||% 0.05) & r$df$dbeta >= (input$live_dbeta %||% 0), na.rm = TRUE)
-      n_hypo  <- sum(!is.na(r$df$fdr) & r$df$fdr <= (input$live_fdr %||% 0.05) & -r$df$dbeta >= (input$live_dbeta %||% 0), na.rm = TRUE)
+      hh <- methyl_count_hyper_hypo(r$df$dbeta, r$df$fdr, input$live_fdr %||% 0.05, input$live_dbeta %||% 0)
+      n_hyper <- hh$n_hyper
+      n_hypo  <- hh$n_hypo
       n_pass_fdr <- sum(!is.na(r$df$fdr) & r$df$fdr <= (input$live_fdr %||% 0.05), na.rm = TRUE)
       n_pass_dbeta <- sum(!is.na(r$df$dbeta) & abs(r$df$dbeta) >= (input$live_dbeta %||% 0), na.rm = TRUE)
 

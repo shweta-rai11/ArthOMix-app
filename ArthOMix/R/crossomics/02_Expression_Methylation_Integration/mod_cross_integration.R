@@ -36,6 +36,7 @@ mod_cross_integration_ui <- function(id) {
           ),
           selectInput(ns("agg_method"), "Methylation aggregation (multiple CpGs/gene)",
                       choices = setNames(names(CX_AGGREGATION_METHODS), CX_AGGREGATION_METHODS), selected = "mean"),
+          p(class = "submodule-desc", CX_SIMES_NOTE),
           radioButtons(ns("cor_method"), "Correlation method", choices = c("Pearson" = "pearson", "Spearman" = "spearman"), inline = TRUE),
           radioButtons(ns("padj_method"), "Multiple-testing adjustment", choices = c("Benjamini-Hochberg" = "BH", "Bonferroni" = "bonferroni"), inline = TRUE),
           tags$hr(),
@@ -245,6 +246,7 @@ mod_cross_integration_server <- function(id, cross_dataset, cross_results,
       agg <- cx_aggregate_methylation(meth_h, method = input$agg_method, meth_thresh = input$meth_thresh, meth_fdr_thresh = input$meth_fdr_thresh)
       if (!agg$ok) { showNotification(agg$error, type = "error"); return() }
       integ$cpg_level <- agg$cpg_level
+      if (isTRUE(agg$prefiltered)) showNotification(agg$warning, type = "warning", duration = 20)
 
       expr_j <- data.frame(gene = expr_h$gene, log2fc = expr_h$log2fc,
                             expr_pvalue = expr_h$pvalue, expr_fdr = expr_h$fdr, stringsAsFactors = FALSE)
@@ -288,7 +290,7 @@ mod_cross_integration_server <- function(id, cross_dataset, cross_results,
         expr_source = raw$expr_source, meth_source = raw$meth_source,
         expr_thresh = input$expr_thresh, expr_fdr_thresh = input$expr_fdr_thresh,
         meth_thresh = input$meth_thresh, meth_fdr_thresh = input$meth_fdr_thresh,
-        agg_method = input$agg_method, cor_method = if (isTRUE(pairing$paired)) input$cor_method else NULL,
+        agg_method = input$agg_method, meth_prefiltered = isTRUE(agg$prefiltered), cor_method = if (isTRUE(pairing$paired)) input$cor_method else NULL,
         padj_method = input$padj_method,
         sample_matching = if (isTRUE(pairing$paired)) sprintf("Paired (%d common samples)", pairing$n_common) else "Not available (unpaired datasets)",
         gene_annotation_source = if (isTRUE(id_harm$ok)) "org.Hs.eg.db (Bioconductor) - exact ID/alias lookup only, no fuzzy matching" else "Not available - matched on exact provided text only",
@@ -409,7 +411,7 @@ mod_cross_integration_server <- function(id, cross_dataset, cross_results,
         df <- filtered_df()
         cols <- intersect(c("gene", "dbeta_mean", "dbeta_median", "meth_pvalue", "meth_fdr", "methylation_direction",
                              "sig_methylation", "primary_region", "region", "n_island",
-                             "n_cpg_total", "n_cpg_significant", "cpg"), colnames(df))
+                             "n_cpg_total", "n_cpg_significant", "n_cpg_sig", "cpg"), colnames(df))
         return(df[, cols, drop = FALSE])
       }
       req(raw$meth_df)
@@ -465,7 +467,7 @@ mod_cross_integration_server <- function(id, cross_dataset, cross_results,
       ed <- plotly::event_data("plotly_click", source = ns("quadrant_src"))
       req(ed$key)
       row <- integ$df[integ$df$gene == ed$key[1], , drop = FALSE]
-      validate(need(nrow(row) >= 1, "Gene not found."))
+      arthomix_notify_validate(need(nrow(row) >= 1, "Gene not found."))
       showModal(cx_gene_detail_modal(row[1, , drop = FALSE], integ$pairing, gene_cpg_rows(row$gene[1])))
     })
 

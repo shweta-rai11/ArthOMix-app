@@ -98,7 +98,7 @@ mod_cross_mr_stage_server <- function(id, cross_dataset, cross_results = NULL, a
     })
 
     observeEvent(input$load_mr_upload, {
-      validate(need(!is.null(input$upload_mr_file), "Upload an MR results file first."))
+      arthomix_notify_validate(need(!is.null(input$upload_mr_file), "Upload an MR results file first."))
       res <- cx_mr_load_upload(input$upload_mr_file$datapath, input$upload_mr_file$name)
       if (!res$ok) { showNotification(res$error, type = "error", duration = 12); return() }
       mrs$df <- res$df
@@ -121,7 +121,7 @@ mod_cross_mr_stage_server <- function(id, cross_dataset, cross_results = NULL, a
 
     observeEvent(input$ai_suggest_mr, {
       trait <- trimws(input$ai_trait_query %||% "")
-      validate(need(nzchar(trait), "Describe a trait or disease first."))
+      arthomix_notify_validate(need(nzchar(trait), "Describe a trait or disease first."))
       if (is.null(app_session)) { showNotification("ArthOChat is not available in this context.", type = "error"); return() }
       prompt <- sprintf(
         "Suggest Mendelian Randomization exposure and outcome datasets for this trait/disease: \"%s\". Use your gwas_catalog_search and pubmed_search tools to find real candidate GWAS Catalog / OpenGWAS accession IDs and PMIDs - the same way this project's own precomputed Cross-Omics MR data used GoDMC cis-mQTL summary statistics as the exposure and Ishigaki et al. 2022 rheumatoid arthritis GWAS (GCST90132223) as the outcome. List 2-3 concrete candidate outcome GWAS (accession ID, trait, sample size) and a plausible exposure QTL source. Note clearly that this app does not fetch raw summary statistics or run new MR itself - any dataset found would need to be run through MR externally, with the results then uploaded here via \"Upload your own data\".",
@@ -134,7 +134,7 @@ mod_cross_mr_stage_server <- function(id, cross_dataset, cross_results = NULL, a
     uploaded_evidence <- reactiveValues(df = NULL)
 
     observeEvent(input$load_evidence_upload, {
-      validate(need(!is.null(input$upload_evidence_file), "Upload an evidence file first."))
+      arthomix_notify_validate(need(!is.null(input$upload_evidence_file), "Upload an evidence file first."))
       res <- cx_mr_load_evidence_upload(input$upload_evidence_file$datapath, input$upload_evidence_file$name)
       if (!res$ok) { showNotification(res$error, type = "error", duration = 12); return() }
       uploaded_evidence$df <- cx_bc_relabel(res$df, CX_BC_DEFAULT_PARAMS)
