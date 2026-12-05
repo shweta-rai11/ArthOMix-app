@@ -69,9 +69,8 @@ tracked in any repository.
   `02_mr_stage_cross_omics.R`) were online-only in Dropbox when the copy was made
   (`original_pipelines/CROSSOMICS_thesis_Dropbox_Research_Q4_COPY/NOT_COPIED_online_only.txt`).
   The three cross-omics tables they wrote are marked *derived* in `provenance.csv`.
-- Seven bundled files could only be matched to an online-only Dropbox file by name and size, and
-  the multi-omics Table4 candidate list has no source table in the repositories or Dropbox. These
-  eight files are marked *not verified*.
+- Seven bundled files could only be matched to an online-only Dropbox file by name and size; they
+  are marked *not verified* until the Dropbox copies can be downloaded and hash-checked.
 - Results of a live re-run in the app (DIABLO, SNF, MOFA+) can differ in the last digits between
   machines with different CPU architectures (arm64 vs x86_64) even with the same seed and packages.
 - Case study 3's September 2026 HLA-DQA1/DQB1 convergence came from a probe-level table; at gene
