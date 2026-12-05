@@ -1,0 +1,2 @@
+cross_Omics_Sexstratified_COPY/scripts/01_cross_omics_eqtl_mqtl_biomarkers.R
+cross_Omics_Sexstratified_COPY/scripts/02_mr_stage_cross_omics.R
