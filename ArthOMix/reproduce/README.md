@@ -37,7 +37,7 @@ reference and are byte-identical to the scripts in the repository or Dropbox fol
 | Chapter 3, methylomics QC tables | `METHYLOMICS@8364c0c` | `methylomics/script00_setup_env` -> `script01_dataload_QC` (only the QC tables in the app come from this version) |
 | Chapter 4, multi-omics response models (GSE138746) | `MULTIOMICS@e3f7223` | `analyses/data_preparation/scripts`, then `analyses/01` to `07` in numeric order |
 | Chapter 4, integrated analyses (cross-omics evidence, response screen, joint models, SNF, MOFA+) | `INTEGRATED_OMICS_thesis_Dropbox_COMBINED` | folders `01_study_design_and_cohorts` to `27_MOFA_on_susceptibility_panel` in numeric order; each folder's `scripts/` in numeric order |
-| Chapter 4, cross-omics biomarker genes and convergence tests | `CROSSOMICS_thesis_Dropbox_Research_Q4_COPY` | `CROSS_OMICS_BIOMARKERS/SCRIPT/01` to `05`; `MULTIOMICS/SCRIPT/00` to `07` |
+| Chapter 4, cross-omics biomarker genes and convergence tests | `CROSSOMICS_thesis_Dropbox_Research_Q4_COPY` | `cross_Omics_Sexstratified_COPY/scripts/01` (eQTL/mQTL table) then `02` (MR-stage mQTL MR); `CROSS_OMICS_BIOMARKERS/SCRIPT/01` to `05`; `MULTIOMICS/SCRIPT/00` to `07` |
 
 The analysis repositories are public:
 
@@ -76,10 +76,12 @@ tracked in any repository.
 
 ## What cannot be reproduced from this folder alone
 
-- Two cross-omics generator scripts (`cross_Omics_Sexstratified_COPY/scripts/01_cross_omics_eqtl_mqtl_biomarkers.R`,
-  `02_mr_stage_cross_omics.R`) were online-only in Dropbox when the copy was made
-  (`original_pipelines/CROSSOMICS_thesis_Dropbox_Research_Q4_COPY/NOT_COPIED_online_only.txt`).
-  The three cross-omics tables they wrote are marked *derived* in `provenance.csv`.
+- The cross-omics eQTL/mQTL tables come from
+  `CROSSOMICS_thesis_Dropbox_Research_Q4_COPY/cross_Omics_Sexstratified_COPY/scripts/01_cross_omics_eqtl_mqtl_biomarkers.R`
+  followed by the thesis-version edits described in `provenance.csv` (within-sex MR FDR and the
+  dmrff methylation evidence), so they are marked *derived*, not byte-identical. Both cross-omics
+  scripts contain absolute paths to the author's thesis folders; set `Q2`, `Q3` and `OUT` at the
+  top of each script before running it.
 - Seven bundled files could only be matched to an online-only Dropbox file by name and size; they
   are marked *not verified* until the Dropbox copies can be downloaded and hash-checked.
 - Results of a live re-run in the app (DIABLO, SNF, MOFA+) can differ in the last digits between
