@@ -18,9 +18,9 @@ python3 reproduce/provenance/verify_provenance.py --repos <folder with the repo 
 | Status | Files | Source |
 |---|---|---|
 | Byte-identical to a git-tracked output | 56 | MULTIOMICS e3f7223, Research_Q2_TRANSCRIPTOMICS_sexstratified 51aecc7, TRANSCRIPTOMICS 782b258, METHYLOMICS 8364c0c (QC tables) |
-| Byte-identical to a file in Dropbox | 61 | `THESIS_SWETA_28_MAY/Thesis_chapters/Research_Q2/Q3…_COPY` and `COMBINED/INTEGRATED_OMICS` |
+| Byte-identical to a file in Dropbox | 67 | `THESIS_SWETA_28_MAY/Thesis_chapters/Research_Q2/Q3…_COPY` and `COMBINED/INTEGRATED_OMICS` |
 | Derived from a thesis file | 16 | listed below |
-| Not verified | 7 | online-only Dropbox files with the same name and size, not yet hash-checked |
+| Not verified | 1 | `transcriptomics/raw/GSE89408_raw.rds`: same name and size as the Dropbox file, which could not be downloaded |
 
 Byte-identical means the SHA-256 of the bundled file equals the source file's (for Git LFS files,
 the LFS object id). Nothing was regenerated.
