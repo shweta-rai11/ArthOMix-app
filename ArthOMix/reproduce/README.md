@@ -78,10 +78,10 @@ tracked in any repository.
 
 - The cross-omics eQTL/mQTL tables come from
   `CROSSOMICS_thesis_Dropbox_Research_Q4_COPY/cross_Omics_Sexstratified_COPY/scripts/01_cross_omics_eqtl_mqtl_biomarkers.R`
-  followed by the thesis-version edits described in `provenance.csv` (within-sex MR FDR and the
-  dmrff methylation evidence), so they are marked *derived*, not byte-identical. Both cross-omics
-  scripts contain absolute paths to the author's thesis folders; set `Q2`, `Q3` and `OUT` at the
-  top of each script before running it.
+  followed by `crossomics/02_thesis_eqtl_mqtl_tables.py`, which applies the thesis-version edits
+  (within-sex MR FDR, dmrff methylation evidence) from public inputs and rebuilds the three bundled
+  tables byte-identically (`--check`). The cross-omics scripts contain absolute paths to the
+  author's thesis folders; set `Q2`, `Q3` and `OUT` at the top of each before running it.
 - Seven bundled files could only be matched to an online-only Dropbox file by name and size; they
   are marked *not verified* until the Dropbox copies can be downloaded and hash-checked.
 - Results of a live re-run in the app (DIABLO, SNF, MOFA+) can differ in the last digits between
