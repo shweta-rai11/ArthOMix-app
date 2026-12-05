@@ -346,7 +346,9 @@ load_default_meth_coloc_results <- function() {
   as.data.frame(data.table::fread(path, showProgress = FALSE))
 }
 
-load_default_diagnostic_ensemble_votes <- function(sex = c("female", "male")) {
+## Thesis Chapter 3 panel tables (Figure1_<STRATUM>_panel_cpgs.csv): one row per CpG picked by at least two
+## of LASSO / random forest / SVM-RFE, with in_LASSO, in_RF, in_SVMRFE and n_votes. "all" = combined cohort.
+load_default_diagnostic_ensemble_votes <- function(sex = c("female", "male", "all")) {
   sex <- match.arg(sex)
   if (!METH_DATA_AVAILABLE) return(NULL)
   path <- file.path(METH_DIAGNOSTIC_VOTES_DIR, sprintf("ensemble_votes_%s.csv", sex))
@@ -354,20 +356,29 @@ load_default_diagnostic_ensemble_votes <- function(sex = c("female", "male")) {
   as.data.frame(data.table::fread(path, showProgress = FALSE))
 }
 
-load_default_diagnostic_panel_auc <- function(sex = c("female", "male")) {
-  sex <- match.arg(sex)
+## Thesis Chapter 3 diagnostic models (pipeline stage 10, 52_panel_eval.R): for each design x stratum, the
+## AUC of six algorithms on the training fold, nested CV, internal hold-out and external cohorts
+## (GSE111942 for women, E-MTAB-6988), and every panel CpG's own AUC. thesis_diagnostic_designs.csv maps each
+## design to its thesis figure. Read verbatim; nothing is recomputed.
+load_thesis_diagnostic_designs <- function() {
   if (!METH_DATA_AVAILABLE) return(NULL)
-  path <- file.path(METH_DIAGNOSTIC_DIR, sprintf("diagnostic_panel_auc_%s.csv", sex))
+  path <- file.path(METH_DIAGNOSTIC_DIR, "thesis_diagnostic_designs.csv")
   if (!file.exists(path)) return(NULL)
   as.data.frame(data.table::fread(path, showProgress = FALSE))
 }
 
-load_default_diagnostic_perprobe_auc <- function(sex = c("female", "male")) {
-  sex <- match.arg(sex)
+load_thesis_diagnostic_auc <- function(design, stratum) {
   if (!METH_DATA_AVAILABLE) return(NULL)
-  path <- file.path(METH_DIAGNOSTIC_DIR, sprintf("diagnostic_perprobe_auc_%s.csv", sex))
+  path <- file.path(METH_DIAGNOSTIC_DIR, sprintf("diag_auc_%s_%s.csv", design, stratum))
   if (!file.exists(path)) return(NULL)
   as.data.frame(data.table::fread(path, showProgress = FALSE))
+}
+
+load_thesis_diagnostic_cpg_auc <- function(design, stratum) {
+  if (!METH_DATA_AVAILABLE) return(NULL)
+  path <- file.path(METH_DIAGNOSTIC_DIR, sprintf("diag_cpg_auc_%s_%s.csv", design, stratum))
+  if (!file.exists(path)) return(NULL)
+  as.data.frame(data.table::fread(path, showProgress = FALSE, check.names = FALSE))
 }
 
 load_default_diagnostic_train_test <- function() {

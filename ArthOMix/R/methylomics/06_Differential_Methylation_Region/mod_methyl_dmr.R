@@ -233,7 +233,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
       n_m <- if (!is.null(d$pheno)) sum(d$pheno$sex == "M", na.rm = TRUE) else NA
       tagList(
         div(class = "empty-note", icon("map-location-dot"),
-            sprintf("Default analysis: DMRcate region calling (lambda=1000, C=2, hg19) on the SVA-adjusted, bacon-corrected per-CpG statistics from the DMPs tab's default analysis, sex-stratified%s. Comparison: RA vs Control (the dataset's only case/control contrast).",
+            sprintf("Default analysis (thesis Chapter 3): dmrff region calling (Suderman et al.) on the SVA-adjusted, bacon-corrected per-CpG statistics, sex-stratified%s. Candidate regions are adjacent CpGs with nominal p < 0.05 within 500 bp; a DMR is a region with Benjamini-Hochberg region-level FDR < 0.05. Comparison: RA vs Control (the dataset's only case/control contrast).",
                     if (!is.na(n_f)) sprintf(" (%d female / %d male)", n_f, n_m) else "")),
         div(class = "card",
             div(class = "card-title", icon("map-location-dot"), "DMR configuration"),
@@ -247,7 +247,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
                 radioButtons(ns("d_direction"), "Direction", inline = TRUE,
                              choices = c("Any" = "any", "Hypermethylated" = "hyper", "Hypomethylated" = "hypo"), selected = "any"),
                 tags$h5("Region definition (display filters)"),
-                numericInput(ns("d_mincpgs"), "Minimum CpGs per region", value = 3, min = 2, step = 1),
+                numericInput(ns("d_mincpgs"), "Minimum CpGs per region", value = 2, min = 2, step = 1),
                 numericInput(ns("d_minwidth"), "Minimum region size (bp, 0 = no limit)", value = 0, min = 0, step = 50),
                 numericInput(ns("d_maxwidth"), "Maximum region size (bp, 0 = no limit)", value = 0, min = 0, step = 500),
                 actionButton(ns("d_run_btn"), "Run DMR Analysis", icon = icon("play"), class = "btn-primary btn-sm")
@@ -373,7 +373,7 @@ mod_methyl_dmr_server <- function(id, methyl_dataset, methyl_results) {
                         "direction_filter", "min_cpgs_per_region", "min_region_width_bp", "max_region_width_bp",
                         "n_candidate_regions", "n_significant_regions"),
           value = c("Preloaded whole-blood dataset (GSE42861)", r$sex, "RA vs Control",
-                    "DMRcate (lambda=1000, C=2) on SVA-adjusted, bacon-corrected per-CpG statistics",
+                    "dmrff on SVA-adjusted, bacon-corrected per-CpG statistics (thesis Chapter 3)",
                     r$fdr, r$dbeta, input$d_direction %||% "any", r$min_cpgs, r$min_width,
                     if (is.infinite(r$max_width)) 0 else r$max_width,
                     nrow(r$df), sum(!is.na(r$df$dmr_fdr) & r$df$dmr_fdr < r$fdr & abs(r$df$meandiff) >= r$dbeta)),

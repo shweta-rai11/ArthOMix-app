@@ -64,7 +64,9 @@ test_that("every bundled cross_omics eQTL/mQTL table: stored eQTL flag == (FDR <
   }
 })
 
-test_that("bundled tables through the app's own loader + relabel: no gene is eQTL-MR significant at FDR >= 0.05 (FCGR2B, RETSAT)", {
+## The bundled tables carry the within-sex MR FDR the thesis counts (FDR_stratum: FCGR2B and RETSAT
+## 0.0475, so 32 female MR genes as in Chapter 4); the earlier tables carried the pooled FDR (0.0528).
+test_that("bundled tables through the app's own loader + relabel: flags follow FDR < 0.05; 32 female / 25 male MR genes", {
   skip_if(!isTRUE(CX_BC_DATA_AVAILABLE), "Biomarker Convergence source data not available in this deployment")
   for (sex in c("female", "male", "combined")) {
     res <- cx_bc_load_precomputed(sex)
@@ -72,9 +74,10 @@ test_that("bundled tables through the app's own loader + relabel: no gene is eQT
     out <- cx_bc_relabel(res$df)
     ok <- !is.na(out$eQTL_MR_FDR)
     expect_false(any(out$eQTL_MR_significant[ok] & out$eQTL_MR_FDR[ok] >= 0.05), info = sex)
-    if (sex != "male") {
-      expect_true(all(c("FCGR2B", "RETSAT") %in% out$gene), info = sex)
-      expect_false(any(out$eQTL_MR_significant[out$gene %in% c("FCGR2B", "RETSAT") & ok]), info = sex)
+    if (sex == "female") {
+      expect_equal(sum(out$eQTL_MR_significant), 32)
+      expect_true(all(out$eQTL_MR_significant[out$gene %in% c("FCGR2B", "RETSAT")]))
     }
+    if (sex == "male") expect_equal(sum(out$eQTL_MR_significant), 25)
   }
 })

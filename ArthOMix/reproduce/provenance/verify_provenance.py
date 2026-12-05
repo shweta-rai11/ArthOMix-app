@@ -35,8 +35,8 @@ def main():
     a = ap.parse_args()
     ok = bad = skipped = 0
     for r in csv.DictReader(open(os.path.join(HERE, "provenance.csv"))):
-        if not r["source"]:
-            skipped += 1
+        if not r["source"] or r["status"] != "byte-identical":
+            skipped += 1   # derived rows are documented transformations; unverified rows have no checked source
             continue
         mine = sha256_file(os.path.join(APP, r["app_file"]))
         if mine != r["sha256"]:
@@ -48,7 +48,7 @@ def main():
             theirs = sha256_git(os.path.join(a.repos, r["source"]), r["commit"], r["source_path"])
         if theirs == mine: ok += 1
         else: print("MISMATCH", r["app_file"], "<-", r["source"], r["commit"], r["source_path"]); bad += 1
-    print(f"identical: {ok}  mismatched: {bad}  not checked (no source / no --dropbox): {skipped}")
+    print(f"identical: {ok}  mismatched: {bad}  not checked (derived, unverified, or Dropbox without --dropbox): {skipped}")
     sys.exit(1 if bad else 0)
 
 if __name__ == "__main__":

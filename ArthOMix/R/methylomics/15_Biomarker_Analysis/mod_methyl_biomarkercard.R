@@ -1667,44 +1667,68 @@ bc_confusion_table <- function(cm) {
   DT::datatable(df, rownames = FALSE, options = list(dom = "t", paging = FALSE, ordering = FALSE), class = "stripe hover compact")
 }
 
-.bc_ensemble_votes_cache <- new.env(parent = emptyenv())
-bc_ensemble_votes_table <- function(sex) {
-  cached <- .bc_ensemble_votes_cache[[sex]]
-  if (!is.null(cached)) return(cached)
-  df <- load_default_diagnostic_ensemble_votes(sex)
-  if (!is.null(df)) .bc_ensemble_votes_cache[[sex]] <- df
-  df
-}
-.bc_panel_auc_cache <- new.env(parent = emptyenv())
-bc_panel_auc_table <- function(sex) {
-  cached <- .bc_panel_auc_cache[[sex]]
-  if (!is.null(cached)) return(cached)
-  df <- load_default_diagnostic_panel_auc(sex)
-  if (!is.null(df)) .bc_panel_auc_cache[[sex]] <- df
-  df
-}
-.bc_perprobe_auc_cache <- new.env(parent = emptyenv())
-bc_perprobe_auc_table <- function(sex) {
-  cached <- .bc_perprobe_auc_cache[[sex]]
-  if (!is.null(cached)) return(cached)
-  df <- load_default_diagnostic_perprobe_auc(sex)
-  if (!is.null(df)) .bc_perprobe_auc_cache[[sex]] <- df
-  df
+## Thesis Chapter 3 diagnostic models (stage 10; read verbatim, nothing recomputed). A CpG belongs to a
+## design when it is in that design's panel (diag_cpg_auc_<design>_<stratum>.csv lists every panel CpG).
+BC_THESIS_STRATA <- c(female = "Female", male = "Male", pooled = "Combined")
+BC_THESIS_ALGORITHMS <- c(rf = "Random forest", logreg = "Logistic regression", svm = "SVM", knn = "k-NN", ann = "ANN", xgboost = "XGBoost")
+BC_THESIS_EVALUATIONS <- c("Nested CV", "Internal test", "GSE111942", "E-MTAB-6988")
+.bc_thesis_cache <- new.env(parent = emptyenv())
+bc_thesis_cached <- function(key, loader) {
+  if (is.null(.bc_thesis_cache[[key]])) .bc_thesis_cache[[key]] <- loader() %||% FALSE
+  v <- .bc_thesis_cache[[key]]
+  if (isFALSE(v)) NULL else v
 }
 
-bc_panel_membership_lookup <- function(cpg) {
-  stats::setNames(lapply(c("female", "male"), function(sex) {
-    votes <- bc_ensemble_votes_table(sex)
-    row <- if (!is.null(votes)) votes[votes$cpg == cpg, , drop = FALSE] else NULL
-    list(in_panel = !is.null(row) && nrow(row) > 0, row = if (!is.null(row) && nrow(row) > 0) row[1, ] else NULL)
-  }), c("female", "male"))
+bc_thesis_design_membership <- function(cpg) {
+  des <- bc_thesis_cached("designs", load_thesis_diagnostic_designs)
+  if (is.null(des) || nrow(des) == 0) return(NULL)
+  rows <- lapply(seq_len(nrow(des)), function(i) {
+    d <- des[i, ]
+    tab <- bc_thesis_cached(paste("cpg", d$design, d$stratum), function() load_thesis_diagnostic_cpg_auc(d$design, d$stratum))
+    if (is.null(tab) || !cpg %in% tab$cpg) return(NULL)
+    r <- tab[tab$cpg == cpg, , drop = FALSE][1, ]
+    own <- function(col) if (col %in% names(r)) bc_fmt_num(r[[col]]) else "Not evaluated"
+    data.frame(design = d$design, stratum = d$stratum,
+               Stratum = unname(BC_THESIS_STRATA[d$stratum]), Figure = d$figure, `CpG set` = d$cpg_set,
+               Selection = d$selection, `Panel size` = nrow(tab), Direction = r$direction,
+               `This CpG: training AUC` = own("Training"), `This CpG: internal test AUC` = own("Internal test"),
+               `This CpG: GSE111942 AUC` = own("GSE111942"), `This CpG: E-MTAB-6988 AUC` = own("E-MTAB-6988"),
+               check.names = FALSE, stringsAsFactors = FALSE)
+  })
+  rows <- Filter(Negate(is.null), rows)
+  if (length(rows) == 0) NULL else do.call(rbind, rows)
 }
-bc_panel_perprobe_lookup <- function(cpg) {
-  stats::setNames(lapply(c("female", "male"), function(sex) {
-    pp <- bc_perprobe_auc_table(sex)
-    row <- if (!is.null(pp)) pp[pp$cpg == cpg, , drop = FALSE] else NULL
-    if (is.null(row) || nrow(row) == 0) NULL else row
-  }), c("female", "male"))
+
+## All six algorithms' AUC (95% CI) for each design containing the CpG, exactly as in the thesis tables.
+bc_thesis_design_performance <- function(membership, evaluations = BC_THESIS_EVALUATIONS) {
+  if (is.null(membership) || nrow(membership) == 0) return(NULL)
+  rows <- lapply(seq_len(nrow(membership)), function(i) {
+    m <- membership[i, ]
+    auc <- bc_thesis_cached(paste("auc", m$design, m$stratum), function() load_thesis_diagnostic_auc(m$design, m$stratum))
+    if (is.null(auc) || nrow(auc) == 0) return(NULL)
+    do.call(rbind, lapply(names(BC_THESIS_ALGORITHMS), function(alg) {
+      cells <- vapply(evaluations, function(ev) {
+        r <- auc[auc$algorithm == alg & auc$evaluation == ev, , drop = FALSE]
+        if (nrow(r) == 0) return("Not evaluated")
+        sprintf("%s (%s-%s)", bc_fmt_num(r$auc[1]), bc_fmt_num(r$lo[1]), bc_fmt_num(r$hi[1]))
+      }, character(1))
+      data.frame(Stratum = m$Stratum, Figure = m$Figure, Algorithm = unname(BC_THESIS_ALGORITHMS[alg]),
+                 as.list(stats::setNames(cells, evaluations)), check.names = FALSE, stringsAsFactors = FALSE)
+    }))
+  })
+  rows <- Filter(Negate(is.null), rows)
+  if (length(rows) == 0) NULL else do.call(rbind, rows)
+}
+
+## Highest internal-test AUC among the thesis panels containing the CpG (any algorithm), for the comparison note.
+bc_thesis_best_internal_auc <- function(membership) {
+  if (is.null(membership) || nrow(membership) == 0) return(NA_real_)
+  v <- unlist(lapply(seq_len(nrow(membership)), function(i) {
+    auc <- bc_thesis_cached(paste("auc", membership$design[i], membership$stratum[i]),
+                            function() load_thesis_diagnostic_auc(membership$design[i], membership$stratum[i]))
+    if (is.null(auc)) NULL else auc$auc[auc$evaluation == "Internal test"]
+  }))
+  if (length(v) == 0) NA_real_ else max(v, na.rm = TRUE)
 }
 
 ## External-validation runs published by this session's Validation module that used this CpG.
@@ -1722,25 +1746,6 @@ bc_session_validation_text <- function(tbl) {
   paste(sprintf("%s: AUC %s (n = %s)", tbl$Model, tbl$`External AUC (this session)`, tbl$n), collapse = "; ")
 }
 
-bc_multi_cpg_perf_table <- function(membership) {
-  strata <- Filter(function(s) isTRUE(membership[[s]]$in_panel), names(membership))
-  if (length(strata) == 0) return(NULL)
-  rows <- lapply(strata, function(sex) {
-    auc <- bc_panel_auc_table(sex)
-    if (is.null(auc) || nrow(auc) == 0) return(NULL)
-    best <- auc[which.max(auc$internal_test_auc), ]
-    votes <- bc_ensemble_votes_table(sex)
-    data.frame(Stratum = tools::toTitleCase(sex), `Panel size` = if (!is.null(votes)) nrow(votes) else NA_integer_,
-               `Best algorithm (by internal AUC)` = toupper(best$algorithm),
-               `Training AUC` = bc_fmt_num(best$train_auc), `Internal validation AUC` = bc_fmt_num(best$internal_test_auc),
-               `External validation AUC (stored pipeline)` = bc_fmt_num(best$external_test_auc),
-               check.names = FALSE, stringsAsFactors = FALSE)
-  })
-  rows <- Filter(Negate(is.null), rows)
-  if (length(rows) == 0) return(NULL)
-  do.call(rbind, rows)
-}
-
 bc_section_signature_comparison <- function(d, sgd, roc_widget = NULL) {
   single_body <- if (isTRUE(sgd$ok)) {
     tagList(bc_kv_table(list(
@@ -1752,45 +1757,32 @@ bc_section_signature_comparison <- function(d, sgd, roc_widget = NULL) {
   } else div(class = "empty-note", icon("circle-info"), sgd$reason %||% "Single-CpG performance unavailable.")
 
   membership <- d$panel_membership
-  perprobe <- d$panel_perprobe
-  membership_rows <- do.call(rbind, lapply(names(membership), function(sex) {
-    m <- membership[[sex]]
-    data.frame(Stratum = tools::toTitleCase(sex),
-               `In majority-vote panel` = if (isTRUE(m$in_panel)) "Yes" else "No",
-               `In LASSO` = if (isTRUE(m$in_panel)) as.character(m$row$in_LASSO) else NA_character_,
-               `In Boruta` = if (isTRUE(m$in_panel)) as.character(m$row$in_Boruta) else NA_character_,
-               `In SVM-RFE` = if (isTRUE(m$in_panel)) as.character(m$row$in_SVMRFE) else NA_character_,
-               Votes = if (isTRUE(m$in_panel)) m$row$n_votes else NA_integer_,
-               check.names = FALSE, stringsAsFactors = FALSE)
-  }))
-  perprobe_rows <- do.call(rbind, Filter(Negate(is.null), lapply(names(perprobe), function(sex) {
-    r <- perprobe[[sex]]
-    if (is.null(r)) return(NULL)
-    data.frame(Stratum = tools::toTitleCase(sex), Algorithm = toupper(r$algorithm[1]),
-               `Training AUC` = bc_fmt_num(r$train_auc[1]), `Internal validation AUC` = bc_fmt_num(r$internal_test_auc[1]),
-               `External validation AUC (stored pipeline)` = bc_fmt_num(r$external_test_auc[1]),
-               check.names = FALSE, stringsAsFactors = FALSE)
-  })))
-
-  multi_table <- bc_multi_cpg_perf_table(membership)
-  multi_body <- if (is.null(multi_table)) {
-    NULL
-  } else DT::datatable(multi_table, rownames = FALSE, options = list(dom = "t", paging = FALSE, scrollX = TRUE), class = "stripe hover compact")
+  thesis_dt <- function(df) DT::datatable(df, rownames = FALSE, options = list(dom = "t", paging = FALSE, scrollX = TRUE), class = "stripe hover compact")
+  membership_body <- if (is.null(membership)) {
+    div(class = "empty-note", icon("circle-info"), "This CpG is not in any of the thesis Chapter 3 diagnostic panels (Figures 3.18-3.30).")
+  } else tagList(
+    thesis_dt(membership[, c("Stratum", "Figure", "CpG set", "Selection", "Panel size")]),
+    tags$div(style = "margin-top:10px;", tags$b("This CpG's own AUC in that analysis (thesis tables, read verbatim)")),
+    thesis_dt(membership[, c("Stratum", "Figure", "Direction", "This CpG: training AUC", "This CpG: internal test AUC",
+                             "This CpG: GSE111942 AUC", "This CpG: E-MTAB-6988 AUC")])
+  )
+  perf <- bc_thesis_design_performance(membership)
+  multi_body <- if (is.null(perf)) NULL else tagList(
+    p(class = "submodule-desc", "AUC (95% CI) of each algorithm for the thesis panels containing this CpG: nested cross-validation and internal hold-out on GSE42861, external cohorts GSE111942 (women only) and E-MTAB-6988. Read verbatim from the thesis tables."),
+    thesis_dt(perf))
 
   comparison <- NULL
   scv <- d$single_cpg_cv
   cv_available <- !is.null(scv) && isTRUE(scv$ok) && is.finite(scv$auc %||% NA_real_)
   single_auc <- if (cv_available) scv$auc else if (isTRUE(sgd$ok)) sgd$auc else NA_real_
   single_auc_label <- if (cv_available) "this CpG alone, cross-validated" else "this CpG alone, in-sample AUC with the direction chosen from the same data (CV unavailable)"
-  if (!is.null(multi_table) && is.finite(single_auc)) {
-    best_multi_internal <- suppressWarnings(max(as.numeric(gsub("[^0-9.]", "", multi_table$`Internal validation AUC`)), na.rm = TRUE))
-    if (is.finite(best_multi_internal)) {
-      diff <- best_multi_internal - single_auc
-      comparison <- div(class = "empty-note", icon("scale-balanced"),
-        if (abs(diff) < 0.01) sprintf("The multi-CpG panel's internal-validation AUC (%.3f) is essentially the same as %s (%.3f) - no meaningful signature benefit is shown by the numbers here.", best_multi_internal, single_auc_label, single_auc)
-        else if (diff > 0) sprintf("The multi-CpG panel's internal-validation AUC (%.3f) is %.3f points higher than %s (%.3f) - the multi-CpG signature adds real, measured value here.", best_multi_internal, diff, single_auc_label, single_auc)
-        else sprintf("This CpG alone (%s, AUC %.3f) actually scores %.3f points higher than the multi-CpG panel's internal-validation AUC (%.3f).", if (cv_available) "cross-validated" else "in-sample AUC with the direction chosen from the same data, CV unavailable", single_auc, -diff, best_multi_internal))
-    }
+  best_multi_internal <- bc_thesis_best_internal_auc(membership)
+  if (is.finite(best_multi_internal) && is.finite(single_auc)) {
+    diff <- best_multi_internal - single_auc
+    comparison <- div(class = "empty-note", icon("scale-balanced"),
+      if (abs(diff) < 0.01) sprintf("The best internal-test AUC among the thesis panels containing this CpG (%.3f) is essentially the same as %s (%.3f).", best_multi_internal, single_auc_label, single_auc)
+      else if (diff > 0) sprintf("The best internal-test AUC among the thesis panels containing this CpG (%.3f) is %.3f points higher than %s (%.3f).", best_multi_internal, diff, single_auc_label, single_auc)
+      else sprintf("This CpG alone (%s, AUC %.3f) scores %.3f points higher than the best internal-test AUC among the thesis panels containing it (%.3f).", if (cv_available) "cross-validated" else "in-sample, CV unavailable", single_auc, -diff, best_multi_internal))
   }
 
   tagList(
@@ -1801,15 +1793,13 @@ bc_section_signature_comparison <- function(d, sgd, roc_widget = NULL) {
         if (!is.null(roc_widget)) tagList(tags$div(style = "margin-top:10px;"), roc_widget) else NULL
     ),
     div(class = "card",
-        div(class = "card-title", icon("layer-group"), "Multi-CpG Panel Membership"),
-        DT::datatable(membership_rows, rownames = FALSE, options = list(dom = "t", paging = FALSE, scrollX = TRUE), class = "stripe hover compact")
+        div(class = "card-title", icon("layer-group"), "Thesis Diagnostic Panels Containing This CpG"),
+        membership_body
     ),
-    div(class = "card",
-        div(class = "card-title", icon("layer-group"), "Multi-CpG Panel Performance"),
-        multi_body,
-        if (!is.null(perprobe_rows)) tagList(tags$div(style = "margin-top:10px;", tags$b("This CpG's own performance within the trained panel model")),
-          DT::datatable(perprobe_rows, rownames = FALSE, options = list(dom = "t", paging = FALSE, scrollX = TRUE), class = "stripe hover compact")) else NULL
-    ),
+    if (!is.null(multi_body)) div(class = "card",
+        div(class = "card-title", icon("layer-group"), "Thesis Panel Performance"),
+        multi_body
+    ) else NULL,
     if (!is.null(comparison)) div(class = "card", div(class = "card-title", icon("scale-balanced"), "Comparison"), comparison) else NULL
   )
 }
@@ -1839,19 +1829,18 @@ bc_section_biomarker_performance <- function(d, sgd, sgcv, train_roc_widget = NU
   } else div(class = "empty-note", icon("circle-info"), sgcv$reason %||% "Not available.")
 
   membership <- d$panel_membership
-  multi_table <- bc_multi_cpg_perf_table(membership)
-  has_external <- !is.null(multi_table) && any(!is.na(suppressWarnings(as.numeric(gsub("[^0-9.]", "", multi_table$`External validation AUC (stored pipeline)`)))))
-  external_body <- if (has_external) {
+  ext <- bc_thesis_design_performance(membership, evaluations = c("GSE111942", "E-MTAB-6988"))
+  external_body <- if (!is.null(ext)) {
     tagList(
-      p(class = "submodule-desc", "External cohort GSE111942 (preloaded, held-out)."),
-      DT::datatable(multi_table[, c("Stratum", "Best algorithm (by internal AUC)", "External validation AUC (stored pipeline)")], rownames = FALSE, options = list(dom = "t", paging = FALSE, scrollX = TRUE), class = "stripe hover compact")
+      p(class = "submodule-desc", "Stored thesis results (Chapter 3): external cohorts GSE111942 (women only) and E-MTAB-6988, for each thesis panel containing this CpG."),
+      DT::datatable(ext, rownames = FALSE, options = list(dom = "t", paging = FALSE, scrollX = TRUE), class = "stripe hover compact")
     )
   } else div(class = "empty-note", icon("triangle-exclamation"),
-    "Not in the external-validation panel. See the Diagnostic Classifier tab.")
+    "Not in a thesis diagnostic panel, so there is no stored external validation. See the Validation tab to run one.")
 
   div(class = "card",
       div(class = "card-title", icon("vial-circle-check"), "Biomarker Performance"),
-      p(class = "submodule-desc", "Single-CpG: computed here. Multi-CpG panel: preloaded, read verbatim."),
+      p(class = "submodule-desc", "Single-CpG: computed here. Multi-CpG panels: the stored thesis Chapter 3 results, read verbatim."),
       tags$h5("Training (in-sample; direction chosen from the same data)"), train_body,
       tags$hr(),
       tags$h5("Internal Validation (cross-validation)"), internal_body,
@@ -1859,8 +1848,6 @@ bc_section_biomarker_performance <- function(d, sgd, sgcv, train_roc_widget = NU
       tags$h5("External Validation"), external_body,
       tags$hr(),
       tags$b("Calibration"), div(class = "empty-note", icon("circle-info"), "Not applicable (single raw value)."),
-      if (!is.null(multi_table)) tagList(tags$hr(), tags$b("Multi-CpG panel context (this CpG is part of the evaluated panel)"),
-        DT::datatable(multi_table, rownames = FALSE, options = list(dom = "t", paging = FALSE, scrollX = TRUE), class = "stripe hover compact")) else NULL
   )
 }
 
@@ -2397,9 +2384,9 @@ mod_methyl_biomarkercard_server <- function(id, dataset, results = NULL) {
             conditionalPanel(condition = sprintf("input['%s'] == 'panel'", ns("bc_search_mode")),
                               if (!METH_DATA_AVAILABLE) div(class = "empty-note", icon("circle-info"), "Not available - the preloaded results folder is not present in this deployment.")
                               else tagList(
-                                p(class = "submodule-desc", "The Diagnostic Classifier's own \"potential biomarkers\": the script07 majority-vote CpG panel (in_LASSO/in_Boruta/in_SVMRFE, n_votes). Same table that module's \"Feature Source\" tab reads."),
+                                p(class = "submodule-desc", "The thesis Chapter 3 feature-selection panel: module x DMR candidate CpGs picked by at least two of LASSO, random forest and SVM-RFE (Figure 1 panel tables; 3 votes = the all-three panel of Figures 3.18 and 3.26). Same table the Diagnostic Classifier's \"Feature Source\" tab reads."),
                                 fluidRow(
-                                  column(6, radioButtons(ns("bc_panel_sex"), "Sex stratum", inline = TRUE, choices = c("Female" = "female", "Male" = "male"), selected = "female")),
+                                  column(6, radioButtons(ns("bc_panel_sex"), "Stratum", inline = TRUE, choices = c("Female" = "female", "Male" = "male", "Combined" = "all"), selected = "female")),
                                   column(6, br(), actionButton(ns("bc_panel_load_btn"), "Load Panel", icon = icon("play"), class = "btn-sm"))
                                 ),
                                 uiOutput(ns("bc_panel_results_ui"))
@@ -2496,20 +2483,20 @@ mod_methyl_biomarkercard_server <- function(id, dataset, results = NULL) {
     panel_table <- eventReactive(input$bc_panel_load_btn, {
       validate(need(METH_DATA_AVAILABLE, "The preloaded methylomics results folder is not available in this deployment."))
       df <- load_default_diagnostic_ensemble_votes(input$bc_panel_sex %||% "female")
-      validate(need(!is.null(df), "The preloaded diagnostic ensemble-vote panel is not available in this deployment."))
+      validate(need(!is.null(df), "The thesis feature-selection panel table is not available in this deployment."))
       df[order(-df$n_votes), , drop = FALSE]
     })
 
     output$bc_panel_results_ui <- renderUI({
       req(input$bc_panel_load_btn)
       tagList(
-        p(class = "submodule-desc", sprintf("%d CpG(s) in the majority-vote panel. Click a row to select it, then click \"Generate Biomarker Card\".", nrow(panel_table()))),
+        p(class = "submodule-desc", sprintf("%d CpG(s) picked by at least two of the three selectors (%d by all three). Click a row to select it, then click \"Generate Biomarker Card\".", nrow(panel_table()), sum(panel_table()$n_votes >= 3))),
         DT::dataTableOutput(ns("bc_panel_table"))
       )
     })
     output$bc_panel_table <- DT::renderDataTable({
       df <- panel_table(); req(df)
-      DT::datatable(df, colnames = c("CpG", "in LASSO", "in Boruta", "in SVM-RFE", "Votes"), rownames = FALSE, selection = "single",
+      DT::datatable(df[, c("cpg", "gene", "in_LASSO", "in_RF", "in_SVMRFE", "n_votes")], colnames = c("CpG", "Gene", "in LASSO", "in random forest", "in SVM-RFE", "Votes"), rownames = FALSE, selection = "single",
                     options = list(pageLength = 10, scrollX = TRUE))
     })
     outputOptions(output, "bc_panel_table", suspendWhenHidden = FALSE)
@@ -2674,8 +2661,7 @@ mod_methyl_biomarkercard_server <- function(id, dataset, results = NULL) {
       single_cpg_cv <- if (isTRUE(live$ok) && isTRUE(live$overall$ok)) {
         bc_single_cpg_cv(live$beta_row, live$group_vec, live$case_label, live$control_label)
       } else list(ok = FALSE, reason = "No case/control split for this CpG (see Dataset tab).")
-      panel_membership <- bc_panel_membership_lookup(cpg)
-      panel_perprobe <- bc_panel_perprobe_lookup(cpg)
+      panel_membership <- bc_thesis_design_membership(cpg)
 
       dataset_snapshot <- list(beta = dataset$beta, source = dataset$source,
                                 array_type = array_type, input_scale = dataset$input_scale)
@@ -2685,7 +2671,7 @@ mod_methyl_biomarkercard_server <- function(id, dataset, results = NULL) {
            dmp_female = dmp_female, dmp_male = dmp_male, dmr_female = dmr_female, dmr_male = dmr_male, live = live,
            session_validation = bc_session_validation_runs(if (!is.null(results)) results$validation_runs else NULL, cpg),
            single_cpg_diag = single_cpg_diag, single_cpg_cv = single_cpg_cv,
-           panel_membership = panel_membership, panel_perprobe = panel_perprobe,
+           panel_membership = panel_membership,
            dataset_snapshot = dataset_snapshot)
     })
 

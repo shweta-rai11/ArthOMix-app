@@ -54,7 +54,7 @@ mmr_data_ui <- function(ns) {
         box(
           width = NULL, title = "Preloaded methylomics MR dataset", status = "primary", solidHeader = FALSE,
           if (METH_DATA_AVAILABLE) tagList(
-            p(class = "submodule-desc", "Reproduces ", strong("script08_mendelian_randomization"), "."),
+            p(class = "submodule-desc", "Reproduces the thesis Chapter 3 MR screen (", strong("GoDMC cis-mQTL instruments, Ishigaki et al. 2022 RA GWAS"), ")."),
             radioButtons(ns("pre_sex"), "Sex stratum", inline = TRUE,
                          choices = c("Female" = "female", "Male" = "male", "Both (union)" = "both"), selected = "female"),
             uiOutput(ns("pre_cpg_ui")),
@@ -256,7 +256,7 @@ mod_methyl_mr_server <- function(id, methyl_dataset, methyl_results = NULL) {
       tagList(
         selectInput(ns("pre_cpgs"), "CpG panel", choices = cpgs, selected = cpgs, multiple = TRUE, width = "100%"),
         p(class = "submodule-desc", style = "font-size:12px; margin-bottom:0;",
-          sprintf("%d CpG(s) - the script07 majority-vote panel (n_votes >= 2) for this stratum.", length(cpgs)))
+          sprintf("%d CpG(s) - every candidate CpG with GoDMC cis-mQTL instruments tested in the thesis MR screen (Chapter 3) for this stratum; Benjamini-Hochberg FDR is taken across this set.", length(cpgs)))
       )
     })
 

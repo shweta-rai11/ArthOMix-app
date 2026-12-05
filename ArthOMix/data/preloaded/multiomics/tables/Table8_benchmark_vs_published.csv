@@ -1,5 +1,3 @@
-source,sex,metric,value
-Tao et al. 2021 (published),pooled/not stratified,"DEG-based accuracy (per drug, range)",0.79-0.89
-Tao et al. 2021 (published),pooled/not stratified,"DMP-based accuracy (per drug, range)",0.847-0.88
-This analysis,female,"Integrated model accuracy (nested CV, out-of-fold)",0.411
-This analysis,male,"Integrated model accuracy (nested CV, out-of-fold)",0.565
+version https://git-lfs.github.com/spec/v1
+oid sha256:536188d744ca26743490135dba61cfe76ad7f78cec436d3617af521e4cdd2959
+size 382

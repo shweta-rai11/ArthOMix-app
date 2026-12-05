@@ -44,10 +44,17 @@ test_that("(c) this session's Validation runs that used the CpG are reported, ot
   expect_match(as.character(bc_section_evidence_summary(d, session_validation = tbl)), "Random forest: AUC 0.42")
 })
 
-test_that("(c) the stored external AUC is labelled as the stored pipeline", {
+test_that("(c) stored external AUCs are the thesis Chapter 3 results, labelled by thesis figure and cohort", {
+  ## cg02659117 is in the female all-three-selector panels (Figures 3.18 and 3.19); its own GSE111942 AUC is 0.469.
+  m <- bc_thesis_design_membership("cg02659117")
+  expect_setequal(m$Figure, c("Figure 3.18", "Figure 3.19"))
+  expect_identical(unique(m$`This CpG: GSE111942 AUC`), "0.469")
+  ext <- bc_thesis_design_performance(m, evaluations = c("GSE111942", "E-MTAB-6988"))
+  expect_setequal(colnames(ext), c("Stratum", "Figure", "Algorithm", "GSE111942", "E-MTAB-6988"))
+  expect_equal(nrow(ext), 12)   # six algorithms x two panels
+  expect_null(bc_thesis_design_membership("cg00000029"))
   src <- paste(readLines(file.path(app_dir, "R", "methylomics", "15_Biomarker_Analysis", "mod_methyl_biomarkercard.R")), collapse = "\n")
   expect_false(grepl("`External validation AUC` =", src, fixed = TRUE))
-  expect_match(src, "External validation AUC (stored pipeline)", fixed = TRUE)
 })
 
 test_that("(c) the Validation module publishes its runs to the shared results", {

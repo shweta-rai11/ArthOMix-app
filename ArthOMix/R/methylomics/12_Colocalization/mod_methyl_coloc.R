@@ -91,7 +91,7 @@ mcol_data_ui <- function(ns) {
         box(
           width = NULL, title = "Preloaded methylomics colocalisation dataset", status = "primary", solidHeader = FALSE,
           if (METH_DATA_AVAILABLE) tagList(
-            p(class = "submodule-desc", "Reproduces ", strong("script08_mendelian_randomization"), "'s coloc.abf() run: the GoDMC cis-mQTL signal vs the Ishigaki et al. (2022) rheumatoid arthritis GWAS signal, at each CpG carried into MR."),
+            p(class = "submodule-desc", "Reproduces the thesis Chapter 3 coloc.abf() run: the GoDMC cis-mQTL signal vs the Ishigaki et al. (2022) rheumatoid arthritis GWAS signal, at each CpG carried into the MR screen."),
             uiOutput(ns("pre_cpg_ui")),
             p(class = "empty-note", icon("circle-info"),
               "Only the completed run's PP.H0-H4 summary per CpG is bundled here. The underlying per-SNP GoDMC/RA-GWAS region data isn't, so coloc.abf() can't be re-run live. Results below are looked up, not recomputed; SNP-level output, regional plots, and prior-sensitivity analysis are unavailable for this route. Use Upload Data for a fully live analysis.")
@@ -245,7 +245,7 @@ mod_methyl_coloc_server <- function(id, dataset, results = NULL) {
       tagList(
         selectInput(ns("pre_cpgs"), "CpG(s)", choices = cpgs, selected = cpgs, multiple = TRUE, width = "100%"),
         p(class = "submodule-desc", style = "font-size:12px; margin-bottom:0;",
-          sprintf("%d CpG(s) have a bundled coloc.abf() result (>=10 GoDMC candidate SNPs in the cis window).", length(cpgs)))
+          sprintf("%d CpG(s) have a bundled coloc.abf() result from the thesis analysis (Chapter 3): the MR-screen CpGs tested for a shared causal variant with RA.", length(cpgs)))
       )
     })
 

@@ -1,4 +1,3 @@
-SNP,exposure,steiger_dir,steiger_pval
-rs245527,cg10186232,TRUE,5.7720713317836e-198
-rs41268429,cg10186232,TRUE,1.46069948193016e-15
-rs7604465,cg23881902,TRUE,8.02560769170609e-08
+version https://git-lfs.github.com/spec/v1
+oid sha256:52a741ead9eabad00c056d75d28fc4c267c14f30f2659970e1b7de140343e6d3
+size 8829

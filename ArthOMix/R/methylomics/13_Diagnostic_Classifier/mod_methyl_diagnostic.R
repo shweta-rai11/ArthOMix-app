@@ -31,12 +31,9 @@ dxm_load_wgcna_for_sex <- function(sex_sel) {
   if (length(parts) == 0) NULL else do.call(rbind, parts)
 }
 
+## The thesis panel for the stratum; "all" is the combined-cohort panel (thesis Figures 3.26 and 3.27).
 dxm_load_fs_votes_for_sex <- function(sex_sel) {
-  if (!identical(sex_sel, "all")) return(tryCatch(load_default_diagnostic_ensemble_votes(sex_sel), error = function(e) NULL))
-  parts <- Filter(Negate(is.null), lapply(c("female", "male"), function(s) tryCatch(load_default_diagnostic_ensemble_votes(s), error = function(e) NULL)))
-  if (length(parts) == 0) return(NULL)
-  tbl <- do.call(rbind, parts)
-  tbl[order(-tbl$n_votes), ][!duplicated(tbl$cpg), ]
+  tryCatch(load_default_diagnostic_ensemble_votes(if (identical(sex_sel, "all")) "all" else sex_sel), error = function(e) NULL)
 }
 
 DXM_POS <- "Class1"
@@ -908,7 +905,7 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
           conditionalPanel(sprintf("input['%s'] == 'preloaded'", ns("data_mode")),
             if (METH_DIAG_DATA_AVAILABLE) tagList(
               radioButtons(ns("sex_stratum"), "Sex stratum", choices = c("All samples" = "all", "Female" = "female", "Male" = "male"), selected = "female", inline = TRUE),
-              helpText("Female/Male match script09's own sex-stratified panels; All samples combines both.")
+              helpText("Female/Male/All samples match the thesis Chapter 3 diagnostic panels for women, men and the combined cohort.")
             ) else p(class = "text-muted", "The preloaded diagnostic train/test data isn't available in this deployment - switch to Upload Data instead.")
           ),
           conditionalPanel(sprintf("input['%s'] == 'upload'", ns("data_mode")),
@@ -1058,7 +1055,10 @@ mod_methyl_diagnostic_server <- function(id, dataset, results = NULL) {
           ),
           conditionalPanel(sprintf("input['%s'] == 'featureselection'", ns("feature_source")),
             if (identical(dxm$mode, "preloaded")) tagList(
-              numericInput(ns("fs_min_votes"), "Minimum selection-method votes (of 3)", value = 2, min = 1, max = 3, step = 1),
+              numericInput(ns("fs_min_votes"), "Minimum selection-method votes (of 3)",
+                           ## Thesis Chapter 3 designs: all three selectors for women and the combined cohort
+                           ## (Figures 3.18, 3.26); at least two for men, where no CpG had all three (Figure 3.22).
+                           value = if (identical(dxm$sex, "male")) 2 else 3, min = 2, max = 3, step = 1),
               numericInput(ns("fs_top_n"), "Number of top CpGs (0 = all)", value = 0, min = 0, step = 1)
             ) else fileInput(ns("fs_upload"), "Feature Selection RDS export (from that module's own \"Save Model as RDS\" download)"),
             actionButton(ns("fs_load_btn"), "Load Feature-Selection Features", icon = icon("download"), class = "btn-primary btn-sm")

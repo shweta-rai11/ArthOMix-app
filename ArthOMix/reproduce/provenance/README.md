@@ -1,44 +1,63 @@
 # Where every bundled file in `data/preloaded/` comes from
 
-`provenance.csv` lists all 146 files under `data/preloaded/`. For each one it gives the analysis
-repository and commit (or Dropbox folder) holding a byte-identical copy, the path there, the script
-that wrote it, and its SHA-256. The scripts themselves, at exactly those commits, are copied into
-`reproduce/original_pipelines/<repository>@<commit>/`, because three of the source repositories
-(METHYLOMICS, MULTIOMICS, Research_Q2_TRANSCRIPTOMICS_sexstratified) are private.
+The precomputed results in the app are the results reported in the thesis
+(`sweta_rai_revision.docx`, 1 December 2026). `provenance.csv` lists every file under
+`data/preloaded/` with its source, the source path, the script that wrote it (for files from the
+analysis repositories) and its SHA-256. `tests/testthat/test-app-thesis-consistency.R` checks that
+the bundled files give the numbers quoted in Chapters 2-4.
 
-Re-check at any time:
+Re-check the sources at any time:
 
 ```
 python3 reproduce/provenance/verify_provenance.py --repos <folder with the repo clones> \
         --dropbox ~/Library/CloudStorage/Dropbox
 ```
 
-## Summary
+## Summary (140 files)
 
 | Status | Files | Source |
 |---|---|---|
-| Byte-identical to a git-tracked output | 114 | METHYLOMICS 8364c0c (61), MULTIOMICS e3f7223 (34), Research_Q2_TRANSCRIPTOMICS_sexstratified 51aecc7 (16), TRANSCRIPTOMICS 782b258 (3) |
-| Byte-identical to a file in Dropbox | 11 | `THESIS_SWETA_28_MAY/Thesis_chapters/Research_Q2/Q3/Q4…` (the folders the app copied its data from on 2026-08-25) |
-| Intentionally different from the source | 2 | `cross_omics_eQTL_mQTL_{combined,female}.csv`, corrected in this repository on 2026-12-03 (B-017) |
-| Same name and size in Dropbox, not yet hash-checked | 14 | online-only Dropbox files that did not download on 2026-12-04; rerun the script with `--dropbox` once Dropbox syncs |
-| No source found | 5 | see below |
+| Byte-identical to a git-tracked output | 56 | MULTIOMICS e3f7223, Research_Q2_TRANSCRIPTOMICS_sexstratified 51aecc7, TRANSCRIPTOMICS 782b258, METHYLOMICS 8364c0c (QC tables) |
+| Byte-identical to a file in Dropbox | 61 | `THESIS_SWETA_28_MAY/Thesis_chapters/Research_Q2/Q3…_COPY` and `COMBINED/INTEGRATED_OMICS` |
+| Derived from a thesis file | 15 | listed below |
+| Not verified | 8 | 7 online-only Dropbox files (same name and size), and multi-omics Table4 candidates, whose full source table is not in the repositories or Dropbox |
 
-Byte-identical means the SHA-256 of the bundled file equals the source file's (for Git LFS
-files, the LFS object id). Nothing was regenerated to produce this table.
+Byte-identical means the SHA-256 of the bundled file equals the source file's (for Git LFS files,
+the LFS object id). Nothing was regenerated.
 
-## Methylomics: the bundled tables are the August 2026 run
+## Thesis versions used (updated 2026-12-05)
 
-All 61 methylomics tables match METHYLOMICS at the 2026-08-12 commits (f9fff84 / 8364c0c). On
-2026-09-11 (commit 9016761) the feature-selection, Mendelian-randomisation and diagnostic-classifier
-stages (`script07`, `script08`, `script09`) were re-run after a leakage correction; 34 of those
-tables changed. The application still ships the August versions. For example, the female random
-forest external AUC (GSE111942) is 0.791 in the bundled `diagnostic_panel_auc_female.csv` and 0.378
-in the corrected re-run. The stages `script01`–`script05` are identical in both commits.
+- **Chapter 3 (methylomics)** comes from `Research_Q3_METHYLOMICS_sexstratified_COPY` (the run the
+  thesis reports): SVA DMPs (7 female, 0 male, 17 combined at FDR < 0.05), dmrff DMRs (3 female,
+  6 male, 7 combined), WGCNA (10 female and 7 male modules), the MR screen (14 female, 15 male
+  CpGs), colocalisation (3 supported, 18 refuted of 27), and the stage-10 diagnostic models for all
+  13 designs of Figures 3.18-3.30 (`script09_diagnostic_classifier/tables/diag_*`,
+  `thesis_diagnostic_designs.csv`). The August 2026 tables the app shipped before were removed.
+- **Chapter 2 (transcriptomics)** already matched the thesis; unchanged.
+- **Chapter 4 (multi-omics)** already matched, except Table22 (adalimumab SNF rows added) and
+  Table8 (Tao et al. DEG accuracy 0.79-0.859, as the thesis states).
+- **Cross-omics** eQTL tables now use the within-sex MR FDR the thesis counts (32 female, 25 male
+  MR-supported genes) and the thesis methylation evidence; the thesis's 39-gene Tier 1/Tier 2 table
+  and the formal convergence tests (Table 4.5) are bundled. Four older cross-omics tables that no
+  screen read were removed.
 
-## No source found
+## Derived files
 
-- `methylomics/tables/script03_dmp_sva_sexstratified/tables/dmp_all_full.csv`: No source found in GitHub repos, Dropbox, OneDrive or iCloud. Added in app commit 8cff17c (2026-08-28) from the then-local Research_Q3 copy. Not the same analysis as METHYLOMICS 04_DIFFERENTIAL_METHYLATION_SVA/TABLE/dmp_combined_full.csv (t-statistic r = 0.90).
-- `methylomics/tables/script03_dmp_sva_sexstratified/tables/gene_panel_all.csv`: No source found (same as dmp_all_full.csv).
-- `methylomics/tables/script04_dmr_sexstratified/tables/dmr_all_full.csv`: No source found (same as dmp_all_full.csv).
-- `multiomics/tables/summary/Table3_response_driven_DEG_candidates.csv`: No file of this name or size found. Probably a filtered subset of the output of MULTIOMICS analyses/data_preparation/scripts/05_response_driven_discovery.R (which writes Table3_response_driven_DEG_full.csv), but the filter is not recorded and this was not checked.
-- `multiomics/tables/summary/Table4_response_driven_DMP_candidates.csv`: As Table3_response_driven_DEG_candidates.csv (DMP side).
+| File | How it was made from the thesis file |
+|---|---|
+| methylomics `dmr_{female,male,all}_full.csv` | dmrff results renamed into the app's DMR columns; values unchanged |
+| methylomics `mr_estimates_{female,male}.csv` | MR screen estimates plus an `exposure` (= CpG) column |
+| methylomics `mr_harmonised_all_cpgs.csv` | `mr_screen_harmonised.rds` written as CSV |
+| methylomics `mr_steiger_{female,male}.csv` | `mr_screen_steiger.csv` rows for that stratum's CpGs |
+| methylomics `thesis_diagnostic_designs.csv` | index of the 13 designs and their thesis figures |
+| cross-omics `cross_omics_eQTL_mQTL_*.csv` | within-sex MR FDR and the thesis DMP/DMR evidence written into the existing table (C5orf44, absent from the thesis table, keeps its earlier methylation values) |
+| multi-omics Table22, Table8 | see above |
+| multi-omics Table3 candidates | 106 rows of the thesis genome-wide response screen (Chapter 4, folder 09), values identical |
+
+## Not in the app
+
+Many Chapter 4 analyses (formal tests other than Table 4.5, gene-property adjustment, hold-out
+replication, cell-composition robustness, sex-specificity, whole-cohort SNF/MOFA+, external
+replication in GSE15258, panel-restricted models) have no screen in the app, so their tables are not
+bundled. E-MTAB-6988 is included in the stored diagnostic AUCs but cannot be re-run live in the
+Validation module.
