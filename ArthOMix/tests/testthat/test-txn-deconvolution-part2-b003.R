@@ -27,10 +27,19 @@ test_that("CIBERSORT with R-side quantile normalisation gives the same fractions
   d0 <- load_default_dataset()
   lin <- 2^as.matrix(d0$expr[, 1:6])
 
-  set.seed(ARTHOMIX_TX_ML_SEED)
-  ref <- suppressMessages(arthomix_quiet(IOBR::deconvo_tme(eset = lin, method = "cibersort", arrays = TRUE, perm = 0)))
-  ref <- as.data.frame(ref)
   new <- deconv_run_cibersort(lin, quantile_normalise = TRUE, perm = 0)
+  expect_equal(new$sample, colnames(lin))
+
+  ## The reference is IOBR's own threaded quantile normalisation: the code path the app avoids
+  ## because it fails on Linux containers. Where it fails (GitHub Actions, the Space image), the
+  ## app's path above still ran; only the comparison is skipped.
+  set.seed(ARTHOMIX_TX_ML_SEED)
+  ref <- tryCatch(suppressMessages(arthomix_quiet(IOBR::deconvo_tme(eset = lin, method = "cibersort", arrays = TRUE, perm = 0))),
+                  error = function(e) e)
+  if (inherits(ref, "error") && grepl("pthread_create", conditionMessage(ref)))
+    skip("IOBR's threaded quantile normalisation cannot run on this machine (the failure the app avoids)")
+  if (inherits(ref, "error")) stop(ref)
+  ref <- as.data.frame(ref)
 
   frac_cols <- grep("_CIBERSORT$", colnames(ref), value = TRUE)
   frac_cols <- setdiff(frac_cols, c("P-value_CIBERSORT", "Correlation_CIBERSORT", "RMSE_CIBERSORT"))
