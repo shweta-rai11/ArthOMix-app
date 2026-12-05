@@ -519,7 +519,8 @@ multi_mofa_ensure_python <- function() {
 
 multi_live_run_mofa <- function(mat_list, num_factors = 10, seed = 1, convergence_mode = c("fast", "medium", "slow")) {
   convergence_mode <- match.arg(convergence_mode)
-  if (!MULTI_MOFA_AVAILABLE) return(list(ok = FALSE, model = NULL, error = "MOFA2 is not installed in this deployment."))
+  ## Checked here, not via global.R's MULTI_MOFA_AVAILABLE: this runs in a background process that does not load global.R.
+  if (!requireNamespace("MOFA2", quietly = TRUE)) return(list(ok = FALSE, model = NULL, error = "MOFA2 is not installed in this deployment."))
   py <- multi_mofa_ensure_python()
   if (!isTRUE(py$ok)) return(list(ok = FALSE, model = NULL, error = py$error))
   mat_list <- Filter(Negate(is.null), mat_list)

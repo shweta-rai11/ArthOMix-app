@@ -75,10 +75,10 @@ ARTHOMIX_BG_MAX_JOBS <- max(1L, suppressWarnings(as.integer(Sys.getenv("ARTHOMIX
 .arthomix_bg_slots$queue <- character(0)
 
 arthomix_multiomics_source_files <- function(app_dir = getwd()) {
-  rel <- c("data_paths.R", file.path("R", "provenance.R"),
-           sort(list.files(file.path(app_dir, "R", "multiomics"), pattern = "[.][rR]$", recursive = TRUE)))
-  rel[-(1:2)] <- file.path("R", "multiomics", rel[-(1:2)])
-  rel
+  mo <- sort(list.files(file.path(app_dir, "R", "multiomics"), pattern = "[.][rR]$", recursive = TRUE))
+  ## shared_data_helpers.R: helpers global.R also uses (collapse_probes_to_genes, safe_read_rds, ...).
+  c("data_paths.R", file.path("R", "provenance.R"), file.path("R", "shared_data_helpers.R"),
+    file.path("R", "multiomics", mo))
 }
 
 ## Runs in the child: load the listed app files, then call `fn` (whose environment callr has
