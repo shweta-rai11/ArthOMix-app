@@ -82,9 +82,9 @@ tracked in any repository.
   (within-sex MR FDR, dmrff methylation evidence) from public inputs and rebuilds the three bundled
   tables byte-identically (`--check`). The cross-omics scripts contain absolute paths to the
   author's thesis folders; set `Q2`, `Q3` and `OUT` at the top of each before running it.
-- One bundled file, `transcriptomics/raw/GSE89408_raw.rds` (11 KB), matches its Dropbox original by
-  name and size only; its contents have not been compared. The other 139 files are byte-identical
-  to a thesis pipeline output or derived from one as recorded in `provenance/provenance.csv`.
+- Every one of the 140 bundled files is checked: 123 are byte-identical to a thesis pipeline output
+  and 17 are derived from one (or from GEO) by a recorded, re-checkable step
+  (`provenance/provenance.csv`).
 - Results of a live re-run in the app (DIABLO, SNF, MOFA+) can differ in the last digits between
   machines with different CPU architectures (arm64 vs x86_64) even with the same seed and packages.
 - Case study 3's September 2026 HLA-DQA1/DQB1 convergence came from a probe-level table; at gene

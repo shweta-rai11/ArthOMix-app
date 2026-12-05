@@ -13,14 +13,14 @@ python3 reproduce/provenance/verify_provenance.py --repos <folder with the repo 
         --dropbox ~/Library/CloudStorage/Dropbox
 ```
 
-## Summary (140 files)
+## Summary (140 files, every one checked)
 
 | Status | Files | Source |
 |---|---|---|
 | Byte-identical to a git-tracked output | 56 | MULTIOMICS e3f7223, Research_Q2_TRANSCRIPTOMICS_sexstratified 51aecc7, TRANSCRIPTOMICS 782b258, METHYLOMICS 8364c0c (QC tables) |
 | Byte-identical to a file in Dropbox | 67 | `THESIS_SWETA_28_MAY/Thesis_chapters/Research_Q2/Q3…_COPY` and `COMBINED/INTEGRATED_OMICS` |
-| Derived from a thesis file | 16 | listed below |
-| Not verified | 1 | `transcriptomics/raw/GSE89408_raw.rds`: same name and size as the Dropbox file, which could not be downloaded |
+| Derived from a thesis file or a public download | 17 | listed below |
+| Not verified | 0 | |
 
 Byte-identical means the SHA-256 of the bundled file equals the source file's (for Git LFS files,
 the LFS object id). Nothing was regenerated.
@@ -53,6 +53,7 @@ the LFS object id). Nothing was regenerated.
 | cross-omics `cross_omics_eQTL_mQTL_*.csv` | within-sex MR FDR and the thesis DMP/DMR evidence written into the existing table (C5orf44, absent from the thesis table, keeps its earlier methylation values) |
 | multi-omics Table22, Table8 | see above |
 | multi-omics Table3 candidates | 106 rows of the thesis genome-wide response screen (Chapter 4, folder 09), values identical |
+| transcriptomics `GSE89408_raw.rds` | GEOquery object of the GSE89408 series matrix; `reproduce/transcriptomics/02_check_gse89408_raw.R` re-downloads it from GEO and finds the sample annotation identical |
 | multi-omics Table4 candidates | 3,092 rows of the full response-driven DMP screen (MULTIOMICS e3f7223, `Table4_response_driven_DMP_full.csv`, Git LFS), values identical |
 
 ## Not in the app
