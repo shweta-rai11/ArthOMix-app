@@ -278,15 +278,17 @@ Keep the browser tab open if you want to do Tutorial 3. It uses the runs from Pa
 16. Click the **SVA** tab. Leave the same defaults.
 17. Press **Run SVA-adjusted Analysis**. This is slower than Part B.
 
-**Expected result.** "Model: Methylation ~ group + 2 surrogate variable(s) (limma moderated t-test, eBayes; bacon-corrected)". Genomic inflation factor before bacon **0.74**, bacon inflation **0.85**, bacon bias **-0.119**. 485,577 CpGs tested, **268** significant: **131 hypermethylated**, **137 hypomethylated**.
+**Expected result.** "Model: Methylation ~ group + 2 surrogate variable(s)". Genomic inflation factor **0.74**; bacon estimates an inflation of **0.86** and a bias of **-0.125**. The card line **P-values** reads "limma p-values used: bacon correction is applied only with at least 40 samples (this analysis has 24) ...", and notes below it say that the groups are small. 485,577 CpGs tested, **0** significant.
+
+Until 3 December 2026 the application applied the bacon correction regardless of sample size, and this tab then reported 268 significant CpGs (131 hypermethylated, 137 hypomethylated; bacon inflation 0.85, bias -0.119). A label-permutation check showed that this procedure produced significant CpGs in most permutations of this small cohort, so bacon is now used only with at least 40 samples and an estimated inflation above 1. The screenshot below shows the earlier version.
 
 ![SVA tab result](figures/cs_1.png)
 
-*SVA tab for GSE71841 as shown by the application.*
+*SVA tab for GSE71841 as shown by the version of 8 October 2026 (the current version reports 0 significant CpGs).*
 
 18. Press **Download filtered CSV** and **Download analysis configuration** to save the result.
 
-The same data give 0 or 268 positions depending on the method. Do Part C last if you continue to Tutorial 3: Cross-Omics uses the most recent methylation run.
+With the current version both tabs give 0 positions. Do Part C last if you continue to Tutorial 3: Cross-Omics uses the most recent methylation run.
 
 ## 7. Tutorial 3: Cross-Omics (results of Tutorials 1 and 2)
 
@@ -301,7 +303,7 @@ The same data give 0 or 268 positions depending on the method. Do Part C last if
 5. Check the line below: Methylomics: "RA vs HC (All samples; SVA + bacon)" (latest live DMP run this session).
 6. Press **Use live results**.
 7. Click the **Integration** tab. Keep the thresholds: **Min |log2FC|** 0.585, **Max expression FDR** 0.05, **Min |Δβ|** 0.02, **Max methylation FDR** 0.05.
-8. Keep **Methylation aggregation (multiple CpGs/gene)** at **Mean Δβ across CpGs**.
+8. Keep **Methylation aggregation (multiple CpGs/gene)** at **Mean Δβ across CpGs; gene p-value: Simes**.
 9. Press **Run Integration**.
 
 **Expected result.** The validation panel says "Input data passed all validation checks." It lists 14,295 genes, 365,860 CpG records and 11,765 transcriptomic genes with methylation annotation. Sample matching reads "Not available (unpaired)", which is correct here. The cards show:
@@ -310,24 +312,26 @@ The same data give 0 or 268 positions depending on the method. Do Part C last if
 |---|---|
 | Genes analyzed | 22,525 |
 | Significant DEGs | 233 |
-| Significant DMGs | 106 |
-| Integrated genes | 1 (Hypo + Up) |
+| Significant DMGs | 0 |
+| Integrated genes | 0 |
 
-The integrated gene is TRAT1. The DEG count is 233, not 257, because this page uses a fold-change threshold of 0.585 instead of 0.5.
+There are no significant DMGs because the SVA tab of Tutorial 2 gives no significant CpG with the current version. The DEG count is 233, not 257, because this page uses a fold-change threshold of 0.585 instead of 0.5.
 
 10. Change the aggregation to **CpG with the smallest FDR** and press **Run Integration** again.
 
-**Expected result.** 233 significant DEGs, **118** significant DMGs, 1 integrated gene, now Hypo + Down (FKBP5).
+**Expected result.** 233 significant DEGs, **0** significant DMGs, 0 integrated genes.
+
+**Earlier version.** With the version of 8 October 2026 (268 CpGs in Tutorial 2 and a Stouffer gene-level p-value), step 9 gave 106 significant DMGs and 1 integrated gene (TRAT1, Hypo + Up), and step 10 gave 118 DMGs and 1 integrated gene (FKBP5, Hypo + Down). The screenshot below shows that version. The expected overlap under independence (about 1 gene) shows why such a single gene is not evidence of convergence; see [CASE_STUDIES.md](CASE_STUDIES.md).
 
 11. Click the **Quadrant plot** tab to see gene-level Δβ against log2 fold-change.
 
 ![Cross-Omics result](figures/cs_2.png)
 
-*Step 10 result with the Quadrant plot tab open. The single coloured point is FKBP5.*
+*Step 10 result with the Quadrant plot tab open, version of 8 October 2026. The single coloured point is FKBP5.*
 
 12. Repeat steps 4 to 10 with **Transcriptomics DGE run** set to **RA vs HC (group)** (the unadjusted run).
 
-**Expected result.** 1,051 significant DEGs. Integrated genes: **12** with mean aggregation, **6** with the smallest-FDR CpG.
+**Expected result.** 1,051 significant DEGs and 0 integrated genes with either aggregation (version of 8 October 2026: **12** with mean aggregation, **6** with the smallest-FDR CpG).
 
 13. Open the **Export** tab and press **Results (CSV)** to save the gene table.
 
@@ -368,7 +372,7 @@ The application does not compute how many shared genes are expected by chance. S
 12. On the **Setup** tab, set **Outcome variable** to `group`. This matters: the selector starts on the first metadata column, `sample`.
 13. Check the data check table: 37 samples x 5,000 features for each block, 2 classes, "DIABLO eligibility: Ready".
 14. Click the **Model** tab. Leave the defaults: component tuning ticked, **Number of components (ncomp)** 3, keepX `20,10` for both blocks, design 0.1, **M-fold CV** with **Number of folds** 5 and **Repeats** 5, **Random seed** 1, **Hold-out fraction (0 = none)** 0.2.
-15. Press **Run analysis**. The run takes about 6 minutes. It is finished when the status reads "Finished - see the Signature/Performance/Stability/Integration/Plots tabs."
+15. Press **Run analysis**. The analysis runs in a separate process: a status line shows the elapsed time and a **Cancel** button, and the run is stopped automatically after 20 minutes. It is finished when the status reads "Finished - see the Signature/Performance/Stability/Integration/Plots tabs."
 16. Click the **Performance** tab.
 
 **Expected result.**
@@ -376,17 +380,17 @@ The application does not compute how many shared genes are expected by chance. S
 | Item | Value |
 |---|---|
 | Components chosen | 1 (keepX 20 and 20) |
-| Balanced error rate (cross-validated) | 0.235 |
-| Overall error rate | 0.232 |
-| AUROC table, NC vs SSc (5 folds x 5 repeats, n = 31) | 0.908, 95% CI 0.81 to 1.00 |
-| ROC plot label (single 5-fold pass) | AUC = 0.942 |
-| Sealed hold-out, 6 samples | AUROC 0.667, 95% CI 0.01-1.00, balanced error rate 0.167 |
+| Balanced error rate (cross-validated) | 0.204 |
+| Overall error rate | 0.200 |
+| AUROC table, NC vs SSc (5 folds x 5 repeats, n = 31) | 0.888, 95% CI 0.76 to 1.00 |
+| ROC plot label (single 5-fold pass) | AUC = 0.842 |
+| Sealed hold-out, 6 samples | AUROC 0.778, 95% CI 0.29-1.00, balanced error rate 0.167 |
 
 The hold-out box states: "The confidence interval includes 0.5 - performance is not distinguishable from chance on these samples."
 
 ![Performance tab](figures/cs_3.png)
 
-*Cross-validated ROC and the sealed hold-out box on the Performance tab.*
+*Cross-validated ROC and the sealed hold-out box on the Performance tab, version of 8 October 2026 (out-of-fold AUROC 0.908, single-pass AUC 0.942, hold-out AUROC 0.667). The values differ from the table above because that version used another random-number generator, which sealed a different six samples; the verdict is the same.*
 
 17. Click the **Signature** tab. It lists 20 transcriptomic and 20 methylomic features. Press **Download signature (CSV)** to save them.
 

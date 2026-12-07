@@ -1,4 +1,4 @@
-## Backend precedence for ArthOChat: Anthropic key > Hugging Face token (Qwen3-8B on
+## Backend precedence for ArthOChat: Anthropic key > Hugging Face token (Qwen3-14B on
 ## Inference Providers, used by the Hugging Face Space) > local Ollama > none.
 ## Pure environment-variable logic, so no live LLM or network call is made.
 source_from_app_root("global.R")

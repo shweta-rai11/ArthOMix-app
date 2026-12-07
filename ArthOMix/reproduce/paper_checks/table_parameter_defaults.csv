@@ -7,6 +7,7 @@ Transcriptomics,Preprocessing and Batch Correction,checkbox,show_ellipse,Show gr
 Transcriptomics,Preprocessing and Batch Correction,checkbox,show_labels,Label points with sample ID,FALSE
 Transcriptomics,Preprocessing and Batch Correction,slider,min_pct,Drop genes below this percentile of mean expression,0
 Transcriptomics,Preprocessing and Batch Correction,checkbox,skip_combat,Skip batch correction (normalise only),FALSE
+Transcriptomics,Preprocessing and Batch Correction,checkbox,recorrect_confirm,I understand - correct this dataset again,FALSE
 Transcriptomics,Preprocessing and Batch Correction,checkbox,show_advanced,"strong(""Show advanced batch-correction options"")",FALSE
 Transcriptomics,Preprocessing and Batch Correction,checkbox,combat_mean_only,Adjust batch mean only (skip variance adjustment),FALSE
 Transcriptomics,Preprocessing and Batch Correction,numeric,sva_n_sv,Number of surrogate variables (0 = auto-estimate),0
@@ -163,7 +164,7 @@ Methylomics,Differential Methylation (DMPs),numeric,live_min_valid_pct,Minimum v
 Methylomics,Differential Methylation (DMPs),numeric,live_min_variance,Minimum methylation variance (optional),0
 Methylomics,Differential Methylation (DMPs),checkbox,live_snp_filter,Remove SNP-associated probes (manifest Probe_rs/CpG_rs/SBE_rs),FALSE
 Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_fdr,Region-level FDR threshold,0.05
-Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_seed_p,"CpG seeding p-value (bacon-corrected, seeds candidate regions)",0.05
+Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_seed_p,CpG seeding p-value (seeds candidate regions; bacon-corrected only for >= 40 samples),0.05
 Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_dbeta,Minimum absolute mean Δβ,0.05
 Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_mincpgs,Minimum CpGs per region,3
 Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_minwidth,"Minimum region size (bp, 0 = no limit)",0
@@ -178,7 +179,7 @@ Methylomics,Differentially Methylated Regions (DMRs),checkbox,svalive_pcutoff_ma
 Methylomics,Differentially Methylated Regions (DMRs),numeric,svalive_pcutoff,Candidate-region cutoff,0.05
 Methylomics,Differentially Methylated Regions (DMRs),numeric,d_fdr,Region-level FDR threshold,0.05
 Methylomics,Differentially Methylated Regions (DMRs),numeric,d_dbeta,Minimum absolute mean Δβ,0
-Methylomics,Differentially Methylated Regions (DMRs),numeric,d_mincpgs,Minimum CpGs per region,3
+Methylomics,Differentially Methylated Regions (DMRs),numeric,d_mincpgs,Minimum CpGs per region,2
 Methylomics,Differentially Methylated Regions (DMRs),numeric,d_minwidth,"Minimum region size (bp, 0 = no limit)",0
 Methylomics,Differentially Methylated Regions (DMRs),numeric,d_maxwidth,"Maximum region size (bp, 0 = no limit)",0
 Methylomics,Differentially Methylated Regions (DMRs),numeric,live_fdr,Region-level FDR threshold,0.05
@@ -301,7 +302,6 @@ Methylomics,Colocalisation,numeric,sens_npoints,Grid points,100
 Methylomics,Diagnostic Classifier,numeric,train_frac,Training fraction,0.75
 Methylomics,Diagnostic Classifier,numeric,dxm_seed,Random seed,42
 Methylomics,Diagnostic Classifier,numeric,wgcna_top_n,Number of top CpGs (0 = all),0
-Methylomics,Diagnostic Classifier,numeric,fs_min_votes,Minimum selection-method votes (of 3),2
 Methylomics,Diagnostic Classifier,numeric,fs_top_n,Number of top CpGs (0 = all),0
 Methylomics,Diagnostic Classifier,numeric,cv_folds,CV folds,10
 Methylomics,Diagnostic Classifier,numeric,cv_repeats,CV repeats,1
@@ -318,7 +318,7 @@ Cross-Omics,Expression and Methylation,numeric,filter_min_cpg,Minimum CpG count,
 Cross-Omics,Expression and Methylation,numeric,heatmap_topn,N,30
 Cross-Omics,Expression and Methylation,checkbox,heatmap_cluster,Hierarchical clustering,TRUE
 Cross-Omics,Expression and Methylation,numeric,network_topn,Max genes shown,15
-Multi-Omics,Cohort Harmonization,numeric,min_overlap,Minimum sample overlap,3
+Multi-Omics,Cohort Harmonisation,numeric,min_overlap,Minimum sample overlap,3
 Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,d_ncomp_auto,Tune the number of components with perf() on a non-sparse block.plsda (mixOmics DIABLO workflow; at least 3 repeats),TRUE
 Multi-Omics,Multi-omics Integration (DIABLO & SNF),checkbox,d_keepx_auto,Auto-tune keepX instead (mixOmics::tune.block.splsda() grid search - slower),FALSE
 Multi-Omics,Multi-omics Integration (DIABLO & SNF),numeric,d_tol,Convergence tolerance,1e-06
@@ -357,9 +357,9 @@ Multi-Omics,Biomarker Discovery,slider,design_val,Transcriptomics <-> Methylomic
 Multi-Omics,Biomarker Discovery,numeric,seed,Random seed,1
 Multi-Omics,Biomarker Discovery,numeric,holdout_frac,Hold-out fraction (0 = none),0.2
 Multi-Omics,Gene–CpG Mapping,numeric,expr_thresh,log2FC threshold,1
-Multi-Omics,Gene–CpG Mapping,numeric,expr_fdr_thresh,Expression FDR <,0.05
-Multi-Omics,Gene–CpG Mapping,numeric,meth_thresh,|delta-M| threshold,0.5
-Multi-Omics,Gene–CpG Mapping,numeric,meth_fdr_thresh,Methylation FDR <,0.05
+Multi-Omics,Gene–CpG Mapping,numeric,expr_fdr_thresh,Expression genome-wide FDR <,0.05
+Multi-Omics,Gene–CpG Mapping,numeric,meth_thresh,|\u0394M| threshold,0.5
+Multi-Omics,Gene–CpG Mapping,numeric,meth_fdr_thresh,Methylation genome-wide FDR <,0.05
 Multi-Omics,Gene–CpG Mapping,numeric,genome_p_thresh,Genome-wide DEG/DMP nominal p <,0.05
 Multi-Omics,Gene–CpG Mapping,numeric,cor_min_r,Min |r|,0.3
 Multi-Omics,Gene–CpG Mapping,numeric,cor_max_fdr,Max correlation FDR,0.1

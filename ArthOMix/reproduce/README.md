@@ -21,7 +21,7 @@ Chapters 2-4.
 | `provenance/` | `provenance.csv` (140 bundled files: source, source path, generating script, SHA-256), `verify_provenance.py` to re-check the hashes against the repositories and Dropbox, README |
 | `original_pipelines/` | The analysis scripts that produced the thesis results, one folder per source, named `<repository>@<commit>` (git) or `<name>_thesis_Dropbox_<folder>` (the thesis-run copy in Dropbox) |
 | `transcriptomics/`, `methylomics/`, `multiomics/`, `crossomics/` | Scripts that re-run the app's own live code paths on the bundled data and compare with the stored results |
-| `case_studies/` | The four Application Note case studies: scripts, GUI-verified panel values (`gui_20261008/`) and the case study 3 explanation |
+| `case_studies/` | The four Chapter 5 case studies: scripts, panel values captured in the interface on 8 October 2026 (`gui_20261008/`) and the case study 3 explanation. Case studies 2 to 4 changed with the December 2026 fixes; see `case_studies/README.md` |
 | `paper_checks/` | The full-suite runner (`run_full_suite.R`), test catalogue and traceability tables used for the thesis software-testing section, and the one-off helper scripts used to edit the thesis drafts (they contain local paths and are kept as a record, not meant to be re-run elsewhere) |
 
 ## The analysis pipelines and their run order
@@ -65,7 +65,7 @@ source.
 | Whole-blood 450K methylation | GEO GSE42861 (689 samples) | Chapter 3 |
 | External methylation cohort | GEO GSE111942 | Chapter 3 (external validation) |
 | Additional diagnostic cohort | ArrayExpress E-MTAB-6988 | Chapter 3 (stored AUCs only) |
-| Anti-TNF response cohort, expression + methylation | GEO GSE138746 (SuperSeries of GSE138747, GSE138653) | Chapter 4 |
+| Anti-TNF response cohort, expression + methylation | GEO GSE138747 (SuperSeries of GSE138746, RNA-seq, and GSE138653, EPIC methylation) | Chapter 4 |
 | External response replication | GEO GSE15258, GSE137634 | Chapter 4 |
 | RA GWAS (outcome) | Ishigaki et al. 2022, GWAS Catalog GCST90132223 (European); Okada et al. 2014, OpenGWAS ieu-a-832; BioBank Japan (cross-ancestry); Stahl et al. 2010 | Chapters 2-4 |
 | cis-eQTL instruments | eQTLGen (whole blood) | Chapters 2 and 4 |
@@ -89,3 +89,7 @@ tracked in any repository.
   machines with different CPU architectures (arm64 vs x86_64) even with the same seed and packages.
 - Case study 3's September 2026 HLA-DQA1/DQB1 convergence came from a probe-level table; at gene
   level it does not reproduce (`case_studies/README.md`).
+- Case studies 2 to 4 give other values with the current code than in the October 2026 interface
+  runs, because of three fixes of 3-4 December 2026 (bacon only with >= 40 samples; Simes gene-level
+  p-value in Cross-Omics; Multi-Omics jobs in a separate process with the default random-number
+  generator). `case_studies/README.md` lists both sets of values.

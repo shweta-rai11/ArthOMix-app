@@ -40,6 +40,8 @@ for (e in g_exprs) {
 kv("taken from global.R", want_global)
 multi_files <- sort(list.files(file.path("R", "multiomics"), pattern = "\\.[rR]$", full.names = TRUE, recursive = TRUE))
 for (f in multi_files) source(f, local = FALSE)
+## Shared helpers used by the Multi-Omics readers (repair_excel_date_gene_symbols() moved here from global.R on 4 Dec 2026).
+source(file.path("R", "shared_data_helpers.R"), local = FALSE)
 kv("sourced files under R/multiomics", length(multi_files))
 cat(paste0("    ", multi_files, collapse = "\n"), "\n")
 kv("ARTHOMIX_ASYNC_AVAILABLE (future + promises installed)", ARTHOMIX_ASYNC_AVAILABLE)
@@ -221,12 +223,12 @@ cat("  mb_params() for the default run:\n"); str(params_default, give.attr = FAL
 SEED <- input_bio_default$seed
 
 ## ---------------------------------------------------------------------------------------------------------
-## 6. Run. The app runs mb_run_analysis() inside future_promise(..., seed = TRUE) when future+promises are
-##    installed (ARTHOMIX_ASYNC_AVAILABLE), otherwise synchronously in the main session. Under seed = TRUE the
-##    worker's RNG kind is L'Ecuyer-CMRG, so set.seed(1) inside the app functions draws a different stream than
-##    in a plain Mersenne-Twister session. Both app code paths are run with identical options:
-##      "async" = future(..., seed = TRUE)  [the path the app takes on this machine; PRIMARY]
-##      "sync"  = Mersenne-Twister          [the app's non-async branch / a plain Rscript call]
+## 6. Run. Since 4 Dec 2026 the app runs mb_run_analysis() in a separate R process (arthomix_bg_task(), R/bg_job.R),
+##    where set.seed() uses R's default generator (Mersenne-Twister); tests/testthat/test-multi-bg-task-part2.R checks
+##    for DIABLO that a background process gives the same result as a call in the main session. Before that date the app used future_promise(..., seed = TRUE), whose
+##    worker runs under L'Ecuyer-CMRG, so the same seed gave other numbers. Both are run with identical options:
+##      "sync"  = Mersenne-Twister                 [the current application path; PRIMARY]
+##      "async" = future(..., seed = TRUE)          [the application path before 4 Dec 2026; kept for comparison]
 ##    Each run has a wall-clock cap (CAP_SEC). Config A = shipped defaults; config B = manual ncomp = 2
 ##    (fallback if A does not finish, and the configuration of the remembered 2026-09-08 run).
 ## ---------------------------------------------------------------------------------------------------------
@@ -278,13 +280,13 @@ jobsB <- list(B_async = launch(final_layers, outcome_full, val$shared_ids, param
 resB <- collect(jobsB, CAP_SEC)
 if (isTRUE(attr(resB, "killed"))) { try(parallel::stopCluster(cl), silent = TRUE); cl <- new_cluster(2) }
 runs <- c(resA, resB)
-run_info <- list(A_async = list(config = "A: shipped defaults (ncomp tuned)", rng_path = "async (future seed=TRUE, L'Ecuyer-CMRG)"),
-                 A_sync  = list(config = "A: shipped defaults (ncomp tuned)", rng_path = "sync (Mersenne-Twister)"),
-                 B_async = list(config = "B: manual ncomp = 2", rng_path = "async (future seed=TRUE, L'Ecuyer-CMRG)"),
-                 B_sync  = list(config = "B: manual ncomp = 2", rng_path = "sync (Mersenne-Twister)"))
-PRIMARY <- if (isTRUE(runs$A_async$res$ok)) "A_async" else "B_async"
+run_info <- list(A_async = list(config = "A: shipped defaults (ncomp tuned)", rng_path = "before 4 Dec 2026: future seed=TRUE, L'Ecuyer-CMRG"),
+                 A_sync  = list(config = "A: shipped defaults (ncomp tuned)", rng_path = "current application path: Mersenne-Twister"),
+                 B_async = list(config = "B: manual ncomp = 2", rng_path = "before 4 Dec 2026: future seed=TRUE, L'Ecuyer-CMRG"),
+                 B_sync  = list(config = "B: manual ncomp = 2", rng_path = "current application path: Mersenne-Twister"))
+PRIMARY <- if (isTRUE(runs$A_sync$res$ok)) "A_sync" else "B_sync"
 kv("PRIMARY run", sprintf("%s - %s; %s", PRIMARY, run_info[[PRIMARY]]$config, run_info[[PRIMARY]]$rng_path))
-if (!identical(PRIMARY, "A_async")) cat(sprintf("  !! The shipped-default run did not complete (%s); falling back to manual ncomp = 2, keepX = 20,10.\n", runs$A_async$res$error))
+if (!identical(PRIMARY, "A_sync")) cat(sprintf("  !! The shipped-default run did not complete (%s); falling back to manual ncomp = 2, keepX = 20,10.\n", runs$A_sync$res$error))
 
 ## ---------------------------------------------------------------------------------------------------------
 ## 7. Summaries per run (the app's own summary functions)

@@ -740,7 +740,8 @@ mod_methyl_dmp_server <- function(id, methyl_dataset, methyl_results) {
       tagList(
         div(class = "card",
             div(class = "card-title", icon("circle-check"), "Configuration & sample sizes"),
-            p(strong("Model: "), tags$code(r$design_formula), " (limma moderated t-test, eBayes; bacon-corrected)."),
+            p(strong("Model: "), tags$code(r$design_formula),
+              if (isTRUE(r$bacon_used)) " (limma moderated t-test, eBayes; bacon-corrected)." else " (limma moderated t-test, eBayes; limma p-values - see P-values below)."),
             p(strong("Sex: "), r$sex_label, " | ", strong("Reference: "), r$ref, sprintf(" (n=%d)", r$n_ref),
               " | ", strong("Comparison: "), r$comp, sprintf(" (n=%d)", r$n_comp),
               " | ", strong("Total analyzed: "), r$n_ref + r$n_comp),

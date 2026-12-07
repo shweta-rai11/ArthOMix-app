@@ -295,8 +295,8 @@ mod_arthochat_ui <- function(id) {
           p("ArthOChat is not enabled on this server right now. All analysis modules work without it.")
         } else {
           p(sprintf(
-            "No AI backend is configured. Set ARTHOCHAT_HF_TOKEN (Qwen3-8B via Hugging Face Inference Providers) or ANTHROPIC_API_KEY, or run a local Ollama server: install Ollama, run \"ollama pull %s\", and make sure it's running at %s. Then reload this page.",
-            ARTHOMIX_OLLAMA_MODEL, ollama_base_url()
+            "No AI backend is configured. Set ARTHOCHAT_HF_TOKEN (%s via Hugging Face Inference Providers) or ANTHROPIC_API_KEY, or run a local Ollama server: install Ollama, run \"ollama pull %s\", and make sure it's running at %s. Then reload this page.",
+            sub(":.*$", "", ARTHOCHAT_HF_MODEL), ARTHOMIX_OLLAMA_MODEL, ollama_base_url()
           ))
         }
       )

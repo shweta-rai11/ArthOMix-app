@@ -25,6 +25,22 @@ Two ways, both from the ArthOMix app root (the folder containing `global.R`), af
 
 2. **Driving the real interface in a headless browser** (shinytest2): see `gui_20261008/README.md`.
 
+## Results with the current code (recomputed 6 December 2026, commit fc40f1b)
+
+Three fixes of 3-4 December 2026 change case studies 2 to 4. The interface captures in
+`gui_20261008/` and the thesis screenshots show the version of 8 October 2026.
+
+| Case study | Version of 8 October 2026 | Current code | Change responsible |
+|---|---|---|---|
+| 1 | 1,217 / 257 / 22 genes; female-only model refused | unchanged | - |
+| 2 | SVA tab: 268 CpGs at FDR < 0.05 (bacon always applied); DMP tab: 0 | 0 on both tabs; the panel says limma p-values were used because the analysis has 24 samples | 086c13d: bacon only with >= 40 samples and estimated inflation > 1 (a label-permutation check gave significant CpGs in 14 of 20 permutations with the old rule) |
+| 3 | 1 integrated gene (TRAT1, mean; FKBP5, smallest FDR); 12 or 6 with the unadjusted run | 0 significant DMGs, 0 integrated genes | follows from case study 2; also 9bddb10 (Simes gene-level p-value; a gene needs at least one significant CpG) |
+| 4 | out-of-fold AUROC 0.908 (0.81-1.00); single-pass AUC 0.942; hold-out 0.667 (0.01-1.00) | 0.888 (0.76-1.00); 0.842; hold-out 0.778 (0.29-1.00); same "chance" verdict | 23d85f0: the job runs in a separate R process (Mersenne-Twister) instead of `future` (L'Ecuyer-CMRG), so seed 1 seals a different six samples |
+
+`cs4_multiomics.R` runs both random-number paths and marks the current one (`A_sync`) as primary.
+Outputs of the October scripts, where kept locally, are in `output/version_20261008/` (the
+`output/` folder is not tracked).
+
 ## Doing case study 1 by hand in the app
 
 1. Start the app (`shiny::runApp()` from the app root) and open **Transcriptomics**.

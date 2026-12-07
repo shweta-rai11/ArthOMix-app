@@ -1,9 +1,9 @@
 | Part | R files | Non-blank lines |
 |---|---|---|
-| Transcriptomics | 18 | 16642 |
-| Methylomics | 20 | 18689 |
-| Cross-Omics | 9 | 2436 |
-| Multi-Omics | 27 | 10389 |
-| Shared and shell (R/*.R, R/shared) | 13 | 6836 |
-| **Application code, total** | **87** | **54992** |
-| Automated tests (tests/testthat) | 114 | 14639 |
+| Transcriptomics | 18 | 16894 |
+| Methylomics | 20 | 18944 |
+| Cross-Omics | 9 | 2474 |
+| Multi-Omics | 27 | 10692 |
+| Shared and shell (R/*.R, R/shared) | 17 | 7244 |
+| **Application code, total** | **91** | **56248** |
+| Automated tests (tests/testthat) | 147 | 17111 |
