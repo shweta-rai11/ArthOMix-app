@@ -8,6 +8,7 @@
   Interactive single- and multi-omics analysis for rheumatoid arthritis research, with sex-aware designs built in.<br>
   <a href="https://www.arthomix.com"><b>www.arthomix.com</b></a> ·
   <a href="ArthOMix/docs/USER_GUIDE.md">User guide</a> ·
+  <a href="ArthOMix/docs/SOFTWARE_MANUAL.md">Software manual</a> ·
   <a href="REPRODUCIBILITY.md">Reproducibility</a> ·
   <a href="https://github.com/shweta-rai11/ArthOMix-app/releases/tag/v1.0.1-thesis">Release v1.0.1-thesis</a>
 </p>
@@ -43,7 +44,8 @@ Each analysis records the parameters and package versions it used, so a result c
 
 Open **[www.arthomix.com](https://www.arthomix.com)**. No installation or login is needed. Results are kept
 only for the browser session, so download what you want to keep. The
-[user guide](ArthOMix/docs/USER_GUIDE.md) walks through four tutorials with public data; the
+[user guide](ArthOMix/docs/USER_GUIDE.md) walks through four tutorials with public data, the
+[software manual](ArthOMix/docs/SOFTWARE_MANUAL.md) explains every module tab by tab with screenshots, and the
 [sub-module reference](ArthOMix/docs/SUBMODULE_REFERENCE.md) describes every page.
 
 ### Run it on your own computer
@@ -138,7 +140,7 @@ logic, and end-to-end tests that drive the interface. It runs on every push thro
 | Path | Contents |
 |---|---|
 | `ArthOMix/` | The application: `global.R`, `ui.R`, `server.R`, modules in `R/`, data in `data/`, tests in `tests/` |
-| `ArthOMix/docs/` | User guide, sub-module reference and case-study write-up |
+| `ArthOMix/docs/` | User guide, software manual, sub-module reference and case-study write-up |
 | `ArthOMix/reproduce/` | Provenance records, the original analysis pipelines, and the case-study scripts |
 | `deploy/` | Notes on running a private remote instance |
 | `.github/workflows/` | Continuous integration: tests, Docker image and deployment base image |
