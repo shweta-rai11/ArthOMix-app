@@ -1,6 +1,7 @@
 # ArthOMix Software Manual
 
-Tab-by-tab operating instructions for [ArthOMix](https://www.arthomix.com), release `v1.0.1-thesis`. This manual is the
+Tab-by-tab operating instructions for [ArthOMix](https://www.arthomix.com). The analyses and screenshots are from release
+`v1.0.1-thesis`; this manual is part of release `v1.0.2-thesis`, which has the same analysis code. This manual is the
 Supplementary Software Manual of the thesis *Sex-stratified potential biomarker identification in rheumatoid arthritis*
 (Sweta Rai, University of Lethbridge, 2026); figure numbers (S5.1 to S5.11) match those cited in Chapter 5.
 

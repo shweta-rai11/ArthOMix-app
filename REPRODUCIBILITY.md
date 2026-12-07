@@ -7,6 +7,7 @@ rheumatoid arthritis* (Sweta Rai, University of Lethbridge, 2026).
 | | |
 |---|---|
 | Release | [`v1.0.1-thesis`](https://github.com/shweta-rai11/ArthOMix-app/releases/tag/v1.0.1-thesis), commit `7a5600f` |
+| Documentation release | [`v1.0.2-thesis`](https://github.com/shweta-rai11/ArthOMix-app/releases/tag/v1.0.2-thesis): the same analysis code as `v1.0.1-thesis`, with the software manual and the updated documentation |
 | R version | 4.4.2 |
 | Package lock file | [`ArthOMix/renv.lock`](ArthOMix/renv.lock) |
 | Container | [`ArthOMix/Dockerfile`](ArthOMix/Dockerfile), base image built from [`ArthOMix/deploy/huggingface/Dockerfile.base`](ArthOMix/deploy/huggingface/Dockerfile.base) (rocker/r-ver:4.4.2, Ubuntu Linux) |

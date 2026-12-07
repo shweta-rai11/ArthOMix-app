@@ -116,6 +116,8 @@ Each data route is kept separate, so results from one source never mix with anot
 
 - **Release.** The version reported in the thesis is tagged
   [`v1.0.1-thesis`](https://github.com/shweta-rai11/ArthOMix-app/releases/tag/v1.0.1-thesis) (commit `7a5600f`).
+  [`v1.0.2-thesis`](https://github.com/shweta-rai11/ArthOMix-app/releases/tag/v1.0.2-thesis) has the same analysis code and adds the
+  [software manual](ArthOMix/docs/SOFTWARE_MANUAL.md) and the updated documentation.
 - **Environment.** `renv.lock` pins every R package; the Dockerfile builds the same environment.
 - **Precomputed results.** All 140 bundled result files are traced to the analysis run that produced them,
   with SHA-256 checksums ([`ArthOMix/reproduce/provenance/`](ArthOMix/reproduce/provenance/)).
