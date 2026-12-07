@@ -2,81 +2,125 @@
   <img src="docs/logo.png" alt="ArthOMix logo" width="220">
 </p>
 
+<h1 align="center">ArthOMix</h1>
 
-**ArthOMix** is a Shiny application for both single and multi-omics analysis - transcriptomics, methylomics, cross-omics integration, multi-omics and ArthOChat in one interactive tool. 
+<p align="center">
+  Interactive single- and multi-omics analysis for rheumatoid arthritis research, with sex-aware designs built in.<br>
+  <a href="https://www.arthomix.com"><b>www.arthomix.com</b></a> ·
+  <a href="ArthOMix/docs/USER_GUIDE.md">User guide</a> ·
+  <a href="REPRODUCIBILITY.md">Reproducibility</a> ·
+  <a href="https://github.com/shweta-rai11/ArthOMix-app/releases/tag/v1.0.1-thesis">Release v1.0.1-thesis</a>
+</p>
 
-The app is not currently deployed behind a permanent, authenticated public URL. Run it locally - see [Installation & running](#installation--running) below.
+---
 
-## Overview
+## About
 
-ArthOMix lets a researcher take omics data — to either uploaded files, fetch GEO accession, or use the pre-loaded reference datasets — through a full analysis pipeline entirely inside the browser: sex-specific, sex-pooled differential expression, methylation, WGCNA co-expression modules, cross-omics concordance, and multi-omics integration (MOFA2, DIABLO, similarity network fusion), with an AI assistant ("ArthOChat") that can summarize results from any stage.
+ArthOMix is an R Shiny application that takes expression and DNA methylation data through a complete
+analysis in the browser, without programming. Data can be uploaded, retrieved from NCBI GEO by accession,
+or taken from bundled reference datasets. Every module offers the three sex-analysis designs used in the
+accompanying thesis: sex-stratified, sex-adjusted (pooled) and formal sex-by-disease interaction.
 
+ArthOMix was developed as part of the PhD thesis *Sex-stratified potential biomarker identification in
+rheumatoid arthritis* (Sweta Rai, Department of Biological Sciences, University of Lethbridge, 2026).
+Chapter 5 of the thesis describes the application and four case studies run with it.
 
-## Features
+## Modules
 
-- **Transcriptomics** — differential expression, WGCNA, enrichment, nomogram, candidate gene selection
-- **Methylomics** — QC, DMP/DMR analysis, WGCNA, candidate CpG selection, external validation
-- **Cross-Omics** — expression–methylation integration, biomarker convergence, Mendelian Randomization
-- **Multi-Omics** — MOFA2, DIABLO, and Similarity Network Fusion (SNF) integration, with a Biomarker Card summarizing cross-omics evidence
-- **Flexible data intake** — upload your own files, pull a dataset by GEO accession, or use pre-loaded datasets, with each intake path isolated per pipeline.
-- **ArthOChat** — an in-app AI assistant that summarizes live results from any of the four sub-modules.
-- **Result tracking** — every analysis run records a provenance manifest for reproducibility
+| Module | What it does |
+|---|---|
+| **Transcriptomics** | Quality control, differential expression (limma, edgeR), WGCNA co-expression modules, enrichment, candidate-gene selection, diagnostic models with external validation, nomogram |
+| **Methylomics** | Quality control and normalisation, differential methylation (DMPs, with surrogate-variable and bacon options; DMRs), WGCNA, candidate CpGs, diagnostic models, external validation |
+| **Cross-Omics** | Integration of expression and methylation result tables: gene-level concordance, quadrant plots, biomarker convergence, Mendelian randomisation and colocalisation |
+| **Multi-Omics** | Matched-sample integration with DIABLO, similarity network fusion (SNF) and MOFA+, with a sealed hold-out for honest performance estimates and a Biomarker Card summarising the evidence |
+| **ArthOChat** | An assistant that explains the results on screen; sample identifiers are never sent to the language model |
 
-## How to use ArthOmix?
+Each analysis records the parameters and package versions it used, so a result can be reported and repeated.
 
-- **Video** — You can also see Video tutorial for ArthOMix.
+## Getting started
 
+### Use the web application
 
-## Installation & running
+Open **[www.arthomix.com](https://www.arthomix.com)**. No installation or login is needed. Results are kept
+only for the browser session, so download what you want to keep. The
+[user guide](ArthOMix/docs/USER_GUIDE.md) walks through four tutorials with public data; the
+[sub-module reference](ArthOMix/docs/SUBMODULE_REFERENCE.md) describes every page.
 
-A step-by-step user guide with four tutorials is in [`ArthOMix/docs/USER_GUIDE.md`](ArthOMix/docs/USER_GUIDE.md); every sub-module is described in [`ArthOMix/docs/SUBMODULE_REFERENCE.md`](ArthOMix/docs/SUBMODULE_REFERENCE.md).
+### Run it on your own computer
 
-ArthOMix is a Shiny web app, not an installable R package. To reproduce it, clone the repo and run it in place with one of the two routes below. It pins its exact dependency set via [`ArthOMix/renv.lock`](ArthOMix/renv.lock) (R 4.4.2) and ships a [`Dockerfile`](ArthOMix/Dockerfile); the dependency stack is Bioconductor-heavy (limma, minfi, mixOmics, WGCNA, SNFtool, MOFA2, and others).
+ArthOMix is a Shiny application, not an installable R package: clone the repository and run it in place.
 
-### Before you start
+**Requirements**
 
-- **Git LFS** — large precomputed files under `ArthOMix/data/` are tracked via Git LFS, not plain git. Run `git lfs install` *before* cloning, or `git lfs pull` afterwards if you already cloned without it. The app now fails at startup with a clear message naming the affected file(s) if any are still LFS pointer stubs, instead of failing deep inside a random module.
-- **Run from the `ArthOMix/` app directory** — the app resolves its data paths off the current working directory, not an absolute or installed location. Always `cd ArthOMix` (the inner app folder) before building/running/restoring.
-- **`GITHUB_PAT`** — several pinned dependencies are GitHub-only (see `Remotes:` in [`ArthOMix/DESCRIPTION`](ArthOMix/DESCRIPTION)). `renv::restore()` re-resolves each one against the GitHub API, which quickly exceeds the unauthenticated 60 requests/hour limit — set a `GITHUB_PAT` environment variable first (any token with public read access works).
-- **No authentication** — the app does not currently gate access behind a login. Do not expose a running instance on a public, unauthenticated network address. For remote access, use an SSH port-forward rather than a public tunnel — see [`deploy/README.md`](deploy/README.md).
+- [Git LFS](https://git-lfs.com). Large data files are stored with Git LFS. Run `git lfs install` before
+  cloning, or `git lfs pull` afterwards. If a file is still an LFS pointer, the application stops at start-up
+  and names the file.
+- Either Docker, or R 4.4.2 with the packages pinned in [`ArthOMix/renv.lock`](ArthOMix/renv.lock).
+- For the R route, a `GITHUB_PAT` environment variable (any token with public read access). Several pinned
+  packages are installed from GitHub, and unauthenticated requests are rate-limited.
 
-### Docker
+Always work from the inner `ArthOMix/` folder: the application finds its data relative to that folder.
 
 ```sh
-cd ArthOMix
+git lfs install
+git clone https://github.com/shweta-rai11/ArthOMix-app.git
+cd ArthOMix-app/ArthOMix
+git checkout v1.0.1-thesis        # optional: the exact release reported in the thesis
+```
+
+**Option A: Docker**
+
+```sh
 docker build -t arthomix .
 docker run --rm -p 3838:3838 arthomix
 ```
 
-Then open `http://localhost:3838` in a browser.
-
-The image starts from a published base image that already holds R 4.4.2 and every package in `renv.lock` (built by GitHub Actions from [`ArthOMix/deploy/huggingface/Dockerfile.base`](ArthOMix/deploy/huggingface/Dockerfile.base)), so the build only copies the app and its data and takes minutes. To build the packages from source as well (about two hours):
+Then open <http://localhost:3838>. The build starts from a published base image that already contains
+R 4.4.2 and every package in `renv.lock`, so it takes minutes. To build the packages from source instead
+(about two hours):
 
 ```sh
-cd ArthOMix
 docker build -t arthomix-base -f deploy/huggingface/Dockerfile.base .
 docker build -t arthomix --build-arg BASE_IMAGE=arthomix-base .
 ```
 
-The published base image is `linux/amd64`. On an Apple Silicon Mac add `--platform linux/amd64` to the `docker build` and `docker run` commands; it runs under emulation and is slow. The `Docker image` workflow builds and starts the image with the commands above on every change to the Dockerfile.
+The base image is `linux/amd64`. On an Apple Silicon Mac, add `--platform linux/amd64` to both commands;
+the application then runs under emulation and is slower.
 
-### Local R / renv
+**Option B: R and renv**
 
 ```r
-# from the ArthOMix/ directory
+# from the ArthOMix/ folder
 renv::restore()
 shiny::runApp()
 ```
 
-This binds to `http://127.0.0.1:7788` by default (set in `ArthOMix/.Rprofile`) — different from Docker's `3838`.
+The application opens at <http://127.0.0.1:7788> (set in `ArthOMix/.Rprofile`).
 
-## Sample data
+**Security note.** A local instance has no login. Do not expose it on a public network address; for remote
+access use an SSH port-forward, as described in [`deploy/README.md`](deploy/README.md).
 
-The app supports three ways to bring in data for each vertical (Transcriptomics, Methylomics, Multi-Omics):
+## Data
 
-- **Upload** your own expression/methylation matrices
-- **GEO accession** — pull a public dataset directly by GEO ID
-- **Preloaded reference datasets** — bundled RA datasets for exploring the app without external data
+| Route | Description |
+|---|---|
+| Upload | Your own expression or methylation matrices with sample metadata (CSV, TSV, TXT, XLSX or RDS). Example files are in [`ArthOMix/data/examples/`](ArthOMix/data/examples/) |
+| GEO | Retrieval of a public series by accession (series matrix) |
+| Preloaded | The rheumatoid arthritis reference datasets and precomputed results of the thesis, for exploring the application without external data |
+
+Each data route is kept separate, so results from one source never mix with another.
+
+## Reproducibility
+
+- **Release.** The version reported in the thesis is tagged
+  [`v1.0.1-thesis`](https://github.com/shweta-rai11/ArthOMix-app/releases/tag/v1.0.1-thesis) (commit `7a5600f`).
+- **Environment.** `renv.lock` pins every R package; the Dockerfile builds the same environment.
+- **Precomputed results.** All 140 bundled result files are traced to the analysis run that produced them,
+  with SHA-256 checksums ([`ArthOMix/reproduce/provenance/`](ArthOMix/reproduce/provenance/)).
+- **Case studies.** The four case studies of the thesis can be repeated in the interface or by script
+  ([`ArthOMix/reproduce/case_studies/`](ArthOMix/reproduce/case_studies/)).
+
+Details, including the known limitations, are in [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
 
 ## Testing
 
@@ -85,20 +129,34 @@ cd ArthOMix
 Rscript -e 'testthat::test_dir("tests/testthat")'
 ```
 
-Tests run automatically on push via [`.github/workflows/r-tests.yml`](.github/workflows/r-tests.yml).
+The suite has function-level tests on synthetic data with planted effects, module tests of the Shiny server
+logic, and end-to-end tests that drive the interface. It runs on every push through
+[`.github/workflows/r-tests.yml`](.github/workflows/r-tests.yml); commits that change only documentation are skipped.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `ArthOMix/` | The application: `global.R`, `ui.R`, `server.R`, modules in `R/`, data in `data/`, tests in `tests/` |
+| `ArthOMix/docs/` | User guide, sub-module reference and case-study write-up |
+| `ArthOMix/reproduce/` | Provenance records, the original analysis pipelines, and the case-study scripts |
+| `deploy/` | Notes on running a private remote instance |
+| `.github/workflows/` | Continuous integration: tests, Docker image and deployment base image |
+
+## Citation
+
+If you use ArthOMix, please cite the thesis:
+
+> Rai, S. (2026). *Sex-stratified potential biomarker identification in rheumatoid arthritis* (Doctoral
+> thesis). University of Lethbridge, Lethbridge, Alberta, Canada. Software: ArthOMix, release v1.0.1-thesis,
+> https://github.com/shweta-rai11/ArthOMix-app
 
 ## Contributing
 
-Issues and pull requests are welcome. Please open an issue describing the change before submitting a large PR.
-
-## Links
-
-- **Repository** — [github.com/shweta-rai11/ArthOMix-app](https://github.com/shweta-rai11/ArthOMix-app)
-
-## References
-
-- Shiny dashboard best practices.
+Bug reports and suggestions are welcome through
+[GitHub issues](https://github.com/shweta-rai11/ArthOMix-app/issues). Please open an issue to discuss a
+larger change before submitting a pull request.
 
 ## License
 
-The code in this project is licensed under MIT license.
+ArthOMix is released under the [MIT License](LICENSE).

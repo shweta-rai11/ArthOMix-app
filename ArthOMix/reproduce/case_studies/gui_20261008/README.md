@@ -1,19 +1,37 @@
-# Case studies run through the ArthOMix interface (8 October 2026)
+# Case studies driven through the interface (shinytest2)
 
-shinytest2 drivers that reproduce the four case studies of the thesis Results section in the
-real Shiny interface (not via the module functions). Run from the app root with
-`LANG=en_US.UTF-8 NOT_CRAN=true Rscript reproduce/case_studies/gui_20261008/<script>`. Outputs go to
-`reproduce/case_studies/output/gui/` (override with the `CS_GUI_OUT` environment variable).
+These scripts repeat the thesis case studies by operating the real ArthOMix interface in a headless browser,
+rather than by calling the module functions directly. They were first used on 8 October 2026, which gives the
+folder its name. They still run with the current release.
 
-- cs23d.R    case studies 1 (naive + sex-adjusted DE), 2 (upload, DMP tab, SVA tab) and 3 (live-results integration, 4 configurations)
-- cs1sens.R  case study 1 sensitivity variants (no annotation file; declared log-transformed; raw-count refusal)
-- cs4b.R     case study 4 workspace -> Biomarker Discovery (DIABLO) -> SNF Clustering
-- cs4snf.R   case study 4 SNF Clustering incl. Clinical tab (group, sex)
-- figs123.R  figure captures for case studies 1-3
-- panel_text/  text of the result panels as captured from the interface
-- figures/     the screenshots used as Figures 5.12-5.15 of the thesis chapter
+## Running
 
-Known gotchas: shinytest2 set_inputs() on tabset/select inputs that trigger no output update needs
-`wait_ = FALSE`; the Methylomics "Data loaded" modal must be dismissed before screenshots; the
-headless browser needs a UTF-8 locale or Greek letters render as byte codes; the Biomarker Discovery
-outcome selector defaults to the first metadata column ("sample"), not "group".
+From the application folder (the folder that contains `global.R`):
+
+```sh
+LANG=en_US.UTF-8 NOT_CRAN=true Rscript reproduce/case_studies/gui_20261008/<script>
+```
+
+Output is written to `reproduce/case_studies/output/gui/`. Set the `CS_GUI_OUT` environment variable to write it
+elsewhere.
+
+## Contents
+
+| File or folder | Purpose |
+|---|---|
+| `cs23d.R` | Case study 1 (unadjusted and sex-adjusted differential expression), case study 2 (upload, DMP tab, SVA tab) and case study 3 (Cross-Omics on the live session results, four configurations) |
+| `cs1sens.R` | Case study 1 variants: no annotation file, data declared as already log-transformed, raw counts refused |
+| `cs4b.R` | Case study 4: Dataset Workspace, Biomarker Discovery (DIABLO) and SNF Clustering |
+| `cs4snf.R` | Case study 4: SNF Clustering, including the Clinical tab (group, sex) |
+| `figs123.R` | Screenshots of case studies 1 to 3 |
+| `helpers.R` | Shared helper functions for the scripts above |
+| `panel_text/` | Text of the result panels from the 8 October 2026 runs. Case studies 2 to 4 have changed since; see [`../README.md`](../README.md) |
+| `figures/` | Screenshots from the 8 October 2026 runs |
+
+## Notes for running shinytest2 against ArthOMix
+
+- `set_inputs()` on a tab or select input that does not trigger an output update needs `wait_ = FALSE`.
+- Dismiss the Methylomics "Data loaded" dialog before taking screenshots.
+- The headless browser needs a UTF-8 locale; otherwise Greek letters appear as byte codes.
+- In Biomarker Discovery, the outcome selector starts on the first metadata column (`sample`); set it to `group`.
+- Case study 4 values depend on the platform; see [`../README.md`](../README.md).

@@ -1,10 +1,11 @@
 # Reproducing ArthOMix and the results it ships with
 
-This folder answers two questions:
+This folder documents where every result bundled with ArthOMix comes from and how to produce it again.
+A summary for readers is in the top-level [REPRODUCIBILITY.md](../../REPRODUCIBILITY.md). This folder answers two questions:
 
 1. **Where does each precomputed result in the app come from?** See `provenance/`.
    Every file under `data/preloaded/` is traced to the analysis run reported in the thesis
-   (`sweta_rai_revision.docx`, 1 December 2026), with the script that wrote it and its SHA-256.
+   (the PhD thesis *Sex-stratified potential biomarker identification in rheumatoid arthritis*, University of Lethbridge, 2026), with the script that wrote it and its SHA-256.
 2. **How do I run the same analyses again?** See `original_pipelines/` (the thesis-version analysis
    scripts, copied unchanged) and the run order below.
 
@@ -21,7 +22,7 @@ Chapters 2-4.
 | `provenance/` | `provenance.csv` (140 bundled files: source, source path, generating script, SHA-256), `verify_provenance.py` to re-check the hashes against the repositories and Dropbox, README |
 | `original_pipelines/` | The analysis scripts that produced the thesis results, one folder per source, named `<repository>@<commit>` (git) or `<name>_thesis_Dropbox_<folder>` (the thesis-run copy in Dropbox) |
 | `transcriptomics/`, `methylomics/`, `multiomics/`, `crossomics/` | Scripts that re-run the app's own live code paths on the bundled data and compare with the stored results |
-| `case_studies/` | The four Chapter 5 case studies: scripts, panel values captured in the interface on 8 October 2026 (`gui_20261008/`) and the case study 3 explanation. Case studies 2 to 4 changed with the December 2026 fixes; see `case_studies/README.md` |
+| `case_studies/` | The four Chapter 5 case studies: scripts, expected values, the headless-browser drivers (`gui_20261008/`) and the history of changes; see `case_studies/README.md` |
 | `paper_checks/` | The full-suite runner (`run_full_suite.R`), test catalogue and traceability tables used for the thesis software-testing section, and the one-off helper scripts used to edit the thesis drafts (they contain local paths and are kept as a record, not meant to be re-run elsewhere) |
 
 ## The analysis pipelines and their run order
@@ -48,7 +49,7 @@ The analysis repositories are public:
 | https://github.com/shweta-rai11/METHYLOMICS | 3 (methylomics; `main` holds the thesis-version scripts) |
 | https://github.com/shweta-rai11/MULTIOMICS | 4 (multi-omics response models) |
 | https://github.com/shweta-rai11/INTEGRATED_OMICS | 4 (integrated and cross-omics analyses) |
-| https://github.com/shweta-rai11/ArthOMix-app | the app; release `v1.0.0-thesis` |
+| https://github.com/shweta-rai11/ArthOMix-app | 5 (the application; release `v1.0.1-thesis`, commit `7a5600f`) |
 
 `provenance.csv` (column `generating_script`) names the script, inside these folders, that wrote
 each bundled file.
@@ -89,7 +90,11 @@ tracked in any repository.
   machines with different CPU architectures (arm64 vs x86_64) even with the same seed and packages.
 - Case study 3's September 2026 HLA-DQA1/DQB1 convergence came from a probe-level table; at gene
   level it does not reproduce (`case_studies/README.md`).
-- Case studies 2 to 4 give other values with the current code than in the October 2026 interface
+- Case studies 2 to 4 give other values with the release than in the October 2026 interface
   runs, because of three fixes of 3-4 December 2026 (bacon only with >= 40 samples; Simes gene-level
   p-value in Cross-Omics; Multi-Omics jobs in a separate process with the default random-number
   generator). `case_studies/README.md` lists both sets of values.
+- Case study 4 (Multi-Omics) gives different values on different computers, because the
+  Biomarker Discovery variance cap is applied to blocks already scaled to unit variance (a known
+  defect, disclosed in the thesis, Section 5.4.4). `case_studies/README.md` gives the values from the
+  web server and from the script on macOS.
