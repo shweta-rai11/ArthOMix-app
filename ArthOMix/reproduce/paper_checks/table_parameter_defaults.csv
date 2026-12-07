@@ -302,6 +302,7 @@ Methylomics,Colocalisation,numeric,sens_npoints,Grid points,100
 Methylomics,Diagnostic Classifier,numeric,train_frac,Training fraction,0.75
 Methylomics,Diagnostic Classifier,numeric,dxm_seed,Random seed,42
 Methylomics,Diagnostic Classifier,numeric,wgcna_top_n,Number of top CpGs (0 = all),0
+Methylomics,Diagnostic Classifier,numeric,fs_min_votes,Minimum selection-method votes (of 3),3 (women and combined cohort); 2 (men)
 Methylomics,Diagnostic Classifier,numeric,fs_top_n,Number of top CpGs (0 = all),0
 Methylomics,Diagnostic Classifier,numeric,cv_folds,CV folds,10
 Methylomics,Diagnostic Classifier,numeric,cv_repeats,CV repeats,1
@@ -336,9 +337,9 @@ Multi-Omics,MOFA,numeric,num_factors,Number of factors,10
 Multi-Omics,MOFA,numeric,seed,Random seed,1
 Multi-Omics,MOFA,slider,heatmap_top_n,Top-N features per side,20
 Multi-Omics,MOFA,slider,heatmap_fdr,FDR filter (grey out above),1
-Multi-Omics,MOFA,slider,max_sample_missing,Max sample missingness (%),50
-Multi-Omics,MOFA,slider,max_feature_missing,Max feature missingness (%),50
-Multi-Omics,MOFA,checkbox,confound_override,I understand batch and phenotype appear confounded and want to proceed anyway.,FALSE
+Multi-Omics,Dataset Workspace,slider,max_sample_missing,Max sample missingness (%),50
+Multi-Omics,Dataset Workspace,slider,max_feature_missing,Max feature missingness (%),50
+Multi-Omics,Dataset Workspace,checkbox,confound_override,I understand batch and phenotype appear confounded and want to proceed anyway.,FALSE
 Multi-Omics,SNF Clustering,checkbox,standardize,Standardize each block (z-score) before building the similarity network,TRUE
 Multi-Omics,SNF Clustering,checkbox,k_auto,"Auto-tune K instead (grid search, scored by fused-network silhouette - slower)",FALSE
 Multi-Omics,SNF Clustering,checkbox,alpha_auto,Auto-tune Alpha instead (grid search - slower),FALSE

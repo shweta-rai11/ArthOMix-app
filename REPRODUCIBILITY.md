@@ -1,100 +1,163 @@
-# Reproducibility of ArthOMix
+# How to reproduce ArthOMix
 
-This document explains what can be reproduced from this repository, how to do it, and where the limits
-are. It covers the release reported in the thesis *Sex-stratified potential biomarker identification in
-rheumatoid arthritis* (Sweta Rai, University of Lethbridge, 2026).
+This page shows, step by step, how to install ArthOMix and repeat the results reported in Chapter 5 of the
+thesis *Sex-stratified potential biomarker identification in rheumatoid arthritis* (Sweta Rai, University of
+Lethbridge, 2026). Every command can be copied as it is.
 
-| | |
-|---|---|
-| Release | [`v1.0.1-thesis`](https://github.com/shweta-rai11/ArthOMix-app/releases/tag/v1.0.1-thesis), commit `7a5600f` |
-| Documentation release | [`v1.0.2-thesis`](https://github.com/shweta-rai11/ArthOMix-app/releases/tag/v1.0.2-thesis): the same analysis code as `v1.0.1-thesis`, with the software manual and the updated documentation |
-| R version | 4.4.2 |
-| Package lock file | [`ArthOMix/renv.lock`](ArthOMix/renv.lock) |
-| Container | [`ArthOMix/Dockerfile`](ArthOMix/Dockerfile), base image built from [`ArthOMix/deploy/huggingface/Dockerfile.base`](ArthOMix/deploy/huggingface/Dockerfile.base) (rocker/r-ver:4.4.2, Ubuntu Linux) |
-| Detailed record | [`ArthOMix/reproduce/README.md`](ArthOMix/reproduce/README.md) |
-| Last updated | 7 December 2026 |
+**Release used in the thesis:** [`v1.0.1-thesis`](https://github.com/shweta-rai11/ArthOMix-app/tree/v1.0.1-thesis)
+(commit `7a5600f`), R 4.4.2, with package versions fixed in [`ArthOMix/renv.lock`](ArthOMix/renv.lock).
+Release [`v1.0.2-thesis`](https://github.com/shweta-rai11/ArthOMix-app/tree/v1.0.2-thesis) has the same
+analysis code and adds the [software manual](ArthOMix/docs/SOFTWARE_MANUAL.md).
+
+Choose the level you need:
+
+| Level | What you do | What you need |
+|---|---|---|
+| [A](#level-a-use-the-website-no-installation) | Repeat the case studies on the website | A web browser |
+| [B](#level-b-run-the-application-on-your-own-computer) | Run the application on your own computer | Docker, or R 4.4.2 |
+| [C](#level-c-repeat-the-case-studies-with-scripts) | Repeat the case studies with scripts, without clicking | R 4.4.2 (level B, option 2) |
 
 ---
 
-## 1. Software environment
+## Level A: use the website (no installation)
 
-`renv.lock` fixes the version of every R package, including mixOmics 6.37.0 and TwoSampleMR 0.7.8, which
-are installed from pinned GitHub commits. A rebuilt environment therefore uses the same versions with which
-the results were produced. The Docker image installs the same set; the Python package `mofapy2`, used by
-MOFA+, is installed in the image and is not managed by renv.
+1. Open **[www.arthomix.com](https://www.arthomix.com)**.
+2. Download the input files from [`ArthOMix/data/examples/`](ArthOMix/data/examples/).
+3. Follow Tutorials 1 to 4 of the [user guide](ArthOMix/docs/USER_GUIDE.md). Each tutorial says which file to
+   upload, which settings to choose and which values you should see.
+4. Compare your values with the [expected results](#expected-results) below.
 
-To set up the environment, follow [Getting started](README.md#run-it-on-your-own-computer) in the README:
-clone with Git LFS, check out `v1.0.1-thesis`, and either build the Docker image or run `renv::restore()`
-from the `ArthOMix/` folder.
+---
 
-## 2. Precomputed results bundled with the application
+## Level B: run the application on your own computer
 
-The *Preloaded* data source shows results of the analyses reported in Chapters 2 to 4 of the thesis.
+### Step 1. Get the code
 
-- **Every file is traced.** All 140 files under `ArthOMix/data/preloaded/` are listed in
-  [`reproduce/provenance/provenance.csv`](ArthOMix/reproduce/provenance/provenance.csv) with their source,
-  the script that wrote them and a SHA-256 checksum. 123 are byte-identical to an output of the thesis
-  analysis runs; the other 17 are derived from such an output, or from a public download, by a recorded
-  step. No file is unverified.
-- **The scripts are included.** The analysis scripts that produced these files are copied unchanged into
-  [`reproduce/original_pipelines/`](ArthOMix/reproduce/original_pipelines/), one folder per source, and
-  their run order is given in [`reproduce/README.md`](ArthOMix/reproduce/README.md). The analysis
-  repositories are public at [github.com/shweta-rai11](https://github.com/shweta-rai11).
-- **Consistency is tested.** `tests/testthat/test-app-thesis-consistency.R` checks the bundled files
-  against 34 values quoted in Chapters 2 to 4.
-- **Selected files are rebuilt from public data.** The three cross-omics eQTL/mQTL tables are rebuilt
-  byte-identically from public inputs (`reproduce/crossomics/02_thesis_eqtl_mqtl_tables.py --check`), and
-  `GSE89408_raw.rds` is checked against GEO (`reproduce/transcriptomics/02_check_gse89408_raw.R`).
+Install [Git LFS](https://git-lfs.com) first, because the data files are stored with it. Then run:
 
-## 3. Case studies (thesis Chapter 5)
+```sh
+git lfs install
+git clone https://github.com/shweta-rai11/ArthOMix-app.git
+cd ArthOMix-app
+git checkout v1.0.1-thesis
+git lfs pull
+cd ArthOMix
+```
 
-The four case studies use public GEO data whose input files are included in `ArthOMix/data/examples/`.
-They can be repeated in two ways:
+Run every later command from this inner `ArthOMix/` folder.
 
-1. **In the interface**, at [www.arthomix.com](https://www.arthomix.com) or on a local instance, by following
-   Tutorials 1 to 4 of the [user guide](ArthOMix/docs/USER_GUIDE.md). Each tutorial lists the expected values.
-2. **By script**, with the application's own functions and no browser:
+### Step 2. Install and start the application (option 1 or option 2)
 
-   ```sh
-   cd ArthOMix
-   Rscript reproduce/case_studies/cs1_transcriptomics.R
-   Rscript reproduce/case_studies/cs2_methylomics.R
-   Rscript reproduce/case_studies/cs3_crossomics.R    # uses the outputs of cs1 and cs2
-   Rscript reproduce/case_studies/cs4_multiomics.R
-   ```
+**Option 1: Docker (simplest)**
 
-Expected values and the history of changes are in
+```sh
+docker build -t arthomix .
+docker run --rm -p 3838:3838 arthomix
+```
+
+Open <http://localhost:3838>. On an Apple Silicon Mac, add `--platform linux/amd64` to both commands.
+
+**Option 2: R and renv**
+
+You need R 4.4.2 and a free GitHub token, because some packages are installed from GitHub:
+
+```sh
+export GITHUB_PAT=your_github_token
+```
+
+Start R in the `ArthOMix/` folder and run:
+
+```r
+install.packages("renv")
+renv::restore()     # installs the exact package versions (answer "y"); slow the first time
+shiny::runApp()     # opens the application at http://127.0.0.1:7788
+```
+
+### Step 3. Repeat the case studies
+
+Follow Tutorials 1 to 4 of the [user guide](ArthOMix/docs/USER_GUIDE.md), as in level A, and compare with the
+[expected results](#expected-results).
+
+---
+
+## Level C: repeat the case studies with scripts
+
+The scripts call the application's own functions, so they give the interface's numbers without clicking.
+Complete level B, option 2, then run from the `ArthOMix/` folder:
+
+```sh
+Rscript reproduce/case_studies/cs1_transcriptomics.R
+Rscript reproduce/case_studies/cs2_methylomics.R
+Rscript reproduce/case_studies/cs3_crossomics.R      # uses the output of cs1 and cs2, so run it third
+Rscript reproduce/case_studies/cs4_multiomics.R
+```
+
+The results are written to `reproduce/case_studies/output/`. Open these files:
+
+| Case study | File | What to read |
+|---|---|---|
+| 1 | `cs1_summary.csv` | `n_sig` in the rows `naive` and `sex_adjusted` |
+| 2 | `cs2_summary.csv` | `lambda_gc_before_bacon`, `bacon_inflation`, `dmp_fdr05` |
+| 3 | `cs3_summary.csv` | `sig_expression`, `sig_methylation`, `sig_both` |
+| 4 | `cs4_diablo_performance_all_runs.csv` | the row `A_sync`: `oof_auc` and `holdout_auc` |
+
+To run the software tests as well (optional):
+
+```sh
+Rscript -e 'testthat::test_dir("tests/testthat")'
+```
+
+---
+
+## Expected results
+
+| Case study | Data | What you should see |
+|---|---|---|
+| 1. Transcriptomics | GSE55457 | 14,295 genes tested. RA vs controls: 1,217 significant genes. Adjusted for sex: 257. The women-only model is refused (only 2 of the 12 women are controls) |
+| 2. Methylomics | GSE71841 | 485,577 CpGs tested. Genomic inflation 0.74; bacon inflation 0.86. 0 significant CpGs |
+| 3. Cross-Omics | Results of 1 and 2 | 233 significant genes in expression (sex-adjusted run), 0 in methylation, 0 integrated genes |
+| 4. Multi-Omics | GSE117931 | See the next table. The hold-out result is always "not distinguishable from chance" |
+
+**Case study 4 gives slightly different numbers on different computers.** This is a known defect, disclosed in
+Section 5.4.4 of the thesis and not fixed in the release. The 5,000-feature limit in Biomarker Discovery is
+applied after every feature has been scaled to the same variance, so the features kept depend on tiny rounding
+differences between computers. The conclusion is the same.
+
+| | Website (Linux) | Script on macOS |
+|---|---|---|
+| Out-of-fold AUROC (95% CI) | 0.917 (0.81–1.00) | 0.887 (0.76–1.00) |
+| Hold-out AUROC (95% CI) | 0.667 (0.13–1.00) | 0.778 (0.29–1.00) |
+| Verdict | not distinguishable from chance | not distinguishable from chance |
+
+More detail, including earlier values and why they changed, is in
 [`reproduce/case_studies/README.md`](ArthOMix/reproduce/case_studies/README.md).
 
-## 4. Known limitations
+---
 
-| Limitation | Effect | Where documented |
-|---|---|---|
-| Raw data and large intermediates (about 25 GB for methylomics) are not in any repository | The thesis pipelines must download the public data again before they can be re-run | `reproduce/README.md`, *Raw inputs* |
-| 67 of the 140 bundled files trace to the author's archived copies of the thesis runs rather than to a git repository | Their checksums can be verified only with access to that archive (`verify_provenance.py`) | `reproduce/provenance/README.md` |
-| Multi-Omics case study 4 gives different numbers on different computers | On www.arthomix.com (Linux): out-of-fold AUROC 0.917, hold-out AUROC 0.667. With the script on macOS: 0.887 and 0.778. The conclusion (hold-out performance not distinguishable from chance) is the same. Cause: the 5,000-feature variance cap in Biomarker Discovery is applied to blocks that have already been scaled to unit variance, so the features kept are decided by floating-point rounding. This defect is disclosed and not fixed in `v1.0.1-thesis` | Thesis Section 5.4.4; `reproduce/case_studies/README.md` |
-| Live DIABLO, SNF and MOFA+ runs can differ in the last digits between arm64 and x86_64 machines | Small numerical differences with the same seed and packages | This file |
-| Some re-run scripts in `reproduce/methylomics/` and `reproduce/multiomics/` were compared with the tables the application shipped in September 2026 | Their recorded agreement figures refer to those earlier tables and have not been recomputed for the December 2026 tables | `reproduce/README.md` |
+## The bundled thesis results (Chapters 2 to 4)
 
-## 5. Changes that affect reported results
+The *Preloaded* data source shows the results of Chapters 2 to 4. Those analyses need large raw data (about
+25 GB for methylation alone), so the application ships their results instead of re-running them. To check
+them:
 
-Three corrections made on 3 and 4 December 2026, before the release, changed the results of case studies
-2 to 4 compared with the interface runs of 8 October 2026:
+- **Where each file comes from:** [`reproduce/provenance/provenance.csv`](ArthOMix/reproduce/provenance/provenance.csv)
+  lists all 140 files, the script that produced each one and a checksum.
+- **The scripts that produced them:** [`reproduce/original_pipelines/`](ArthOMix/reproduce/original_pipelines/),
+  with the run order in [`reproduce/README.md`](ArthOMix/reproduce/README.md).
+- **Whether they match the thesis:** run
+  `Rscript -e 'testthat::test_file("tests/testthat/test-app-thesis-consistency.R")'`, which checks the files
+  against 34 values quoted in the thesis.
 
-- **Bacon correction (Methylomics).** Bacon is now applied only with at least 40 samples and an estimated
-  inflation above 1 (commit `086c13d`). Case study 2: 0 significant CpGs instead of 268.
-- **Gene-level methylation p-value (Cross-Omics).** The mean mode now uses a Simes combination, and a gene
-  needs at least one significant CpG (commit `9bddb10`). Case study 3: 0 integrated genes.
-- **Random-number generator (Multi-Omics).** Analyses now run in a separate R process with R's default
-  generator (commit `23d85f0`), so the same seed reserves a different hold-out sample. Case study 4 values
-  changed; the verdict did not.
+The raw data are public (GEO and the GWAS Catalog) but not stored in the repository. To re-run these pipelines
+from the beginning, download the data again as described in [`reproduce/README.md`](ArthOMix/reproduce/README.md).
 
-The thesis reports the results of the release. The earlier values are kept in
-`reproduce/case_studies/README.md` for transparency.
+---
 
-## 6. Reporting a problem
+## If something does not match
 
-If a result cannot be reproduced, please open a
-[GitHub issue](https://github.com/shweta-rai11/ArthOMix-app/issues). Include the release or commit, how you
-ran the application (web, Docker or R), your operating system and processor architecture, and the
-parameter table that the application shows with the result.
+Open a [GitHub issue](https://github.com/shweta-rai11/ArthOMix-app/issues) and include:
+
+- the release or commit (`git rev-parse HEAD`);
+- how you ran ArthOMix (website, Docker or R);
+- your operating system and processor (for example, macOS on Apple Silicon);
+- the parameter table that the application shows next to the result.
