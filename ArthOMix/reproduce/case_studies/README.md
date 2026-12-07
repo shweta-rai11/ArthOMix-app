@@ -35,9 +35,12 @@ Three fixes of 3-4 December 2026 change case studies 2 to 4. The interface captu
 | 1 | 1,217 / 257 / 22 genes; female-only model refused | unchanged | - |
 | 2 | SVA tab: 268 CpGs at FDR < 0.05 (bacon always applied); DMP tab: 0 | 0 on both tabs; the panel says limma p-values were used because the analysis has 24 samples | 086c13d: bacon only with >= 40 samples and estimated inflation > 1 (a label-permutation check gave significant CpGs in 14 of 20 permutations with the old rule) |
 | 3 | 1 integrated gene (TRAT1, mean; FKBP5, smallest FDR); 12 or 6 with the unadjusted run | 0 significant DMGs, 0 integrated genes | follows from case study 2; also 9bddb10 (Simes gene-level p-value; a gene needs at least one significant CpG) |
-| 4 | out-of-fold AUROC 0.908 (0.81-1.00); single-pass AUC 0.942; hold-out 0.667 (0.01-1.00) | 0.888 (0.76-1.00); 0.842; hold-out 0.778 (0.29-1.00); same "chance" verdict | 23d85f0: the job runs in a separate R process (Mersenne-Twister) instead of `future` (L'Ecuyer-CMRG), so seed 1 seals a different six samples |
+| 4 | out-of-fold AUROC 0.908 (0.81-1.00); single-pass AUC 0.942; hold-out 0.667 (0.01-1.00) | 0.887 (0.76-1.00); 0.842; hold-out 0.778 (0.29-1.00); same "chance" verdict | 23d85f0: the job runs in a separate R process (Mersenne-Twister) instead of `future` (L'Ecuyer-CMRG), so seed 1 seals a different six samples |
 
 `cs4_multiomics.R` runs both random-number paths and marks the current one (`A_sync`) as primary.
+
+**Case study 4 differs between computers.** On www.arthomix.com (Linux, 7 December 2026) the same default run gives BER 0.171, out-of-fold AUROC 0.917 (0.81-1.00), single-pass AUC 0.912 and hold-out AUROC 0.667 (0.13-1.00), with the same "chance" verdict. The 5,000-feature variance cap in Biomarker Discovery is applied to blocks that the Dataset Workspace has already scaled to unit variance, so every feature has variance 1 and the features kept are decided by rounding differences of about 1e-15 (`output/cs4_variance_prefilter_diagnostic.csv`), which differ between platforms. This is a known defect, disclosed in the thesis (Section 5.4.4) and not fixed in v1.0.1-thesis.
+
 Outputs of the October scripts, where kept locally, are in `output/version_20261008/` (the
 `output/` folder is not tracked).
 

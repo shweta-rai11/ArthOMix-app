@@ -189,6 +189,9 @@ A methylation matrix uploaded with samples in rows is not refused. It is turned 
 2. In the sidebar, click **Add analyses**.
 3. Find the card **Differential Expression** and press **Add**. The page opens.
 4. In the **Data source** box, select **Upload your own data**.
+
+   > **Upload here, not on the Dataset page.** Transcriptomics has two upload places. The **Dataset** page (sidebar, *Choose data*) loads a matrix and metadata as they are, for every transcriptomics page; it has no box for a probe annotation file, so a probe-level matrix stays at probe level. The **Differential Expression** page has its own upload with a third box, **Feature annotation**, which maps probe IDs to gene symbols before the test. GSE55457 is probe-level (Affymetrix GPL96), so upload it here. If you load it on the Dataset page instead, the run is done per probe (22,283 features, 2,319 significant; the volcano plot is labelled with IDs such as `214040_s_at`) and does not match this tutorial.
+
 5. Under **Data type**, keep **Normalized (TPM/FPKM/CPM)**.
 6. Under **Expression matrix**, choose `GSE55457_probe_expression_matrix.csv`.
 7. Under **Sample metadata**, choose `GSE55457_sample_metadata.csv`.
@@ -280,15 +283,13 @@ Keep the browser tab open if you want to do Tutorial 3. It uses the runs from Pa
 
 **Expected result.** "Model: Methylation ~ group + 2 surrogate variable(s)". Genomic inflation factor **0.74**; bacon estimates an inflation of **0.86** and a bias of **-0.125**. The card line **P-values** reads "limma p-values used: bacon correction is applied only with at least 40 samples (this analysis has 24) ...", and notes below it say that the groups are small. 485,577 CpGs tested, **0** significant.
 
-Until 3 December 2026 the application applied the bacon correction regardless of sample size, and this tab then reported 268 significant CpGs (131 hypermethylated, 137 hypomethylated; bacon inflation 0.85, bias -0.119). A label-permutation check showed that this procedure produced significant CpGs in most permutations of this small cohort, so bacon is now used only with at least 40 samples and an estimated inflation above 1. The screenshot below shows the earlier version.
-
 ![SVA tab result](figures/cs_1.png)
 
-*SVA tab for GSE71841 as shown by the version of 8 October 2026 (the current version reports 0 significant CpGs).*
+*SVA tab for GSE71841: genomic inflation, the note that limma p-values were used (fewer than 40 samples), the Q-Q plot and the summary cards (485,577 tested, 0 significant).*
 
 18. Press **Download filtered CSV** and **Download analysis configuration** to save the result.
 
-With the current version both tabs give 0 positions. Do Part C last if you continue to Tutorial 3: Cross-Omics uses the most recent methylation run.
+Both tabs give 0 positions. Do Part C last if you continue to Tutorial 3: Cross-Omics uses the most recent methylation run.
 
 ## 7. Tutorial 3: Cross-Omics (results of Tutorials 1 and 2)
 
@@ -317,25 +318,23 @@ With the current version both tabs give 0 positions. Do Part C last if you conti
 
 There are no significant DMGs because the SVA tab of Tutorial 2 gives no significant CpG with the current version. The DEG count is 233, not 257, because this page uses a fold-change threshold of 0.585 instead of 0.5.
 
+![Cross-Omics result](figures/cs_2.png)
+
+*Status bar, validation checklist and summary cards after step 9 (mean aggregation): 22,525 genes, 233 significant DEGs, 0 significant DMGs, 0 integrated genes.*
+
 10. Change the aggregation to **CpG with the smallest FDR** and press **Run Integration** again.
 
 **Expected result.** 233 significant DEGs, **0** significant DMGs, 0 integrated genes.
 
-**Earlier version.** With the version of 8 October 2026 (268 CpGs in Tutorial 2 and a Stouffer gene-level p-value), step 9 gave 106 significant DMGs and 1 integrated gene (TRAT1, Hypo + Up), and step 10 gave 118 DMGs and 1 integrated gene (FKBP5, Hypo + Down). The screenshot below shows that version. The expected overlap under independence (about 1 gene) shows why such a single gene is not evidence of convergence; see [CASE_STUDIES.md](CASE_STUDIES.md).
+The application does not compute how many shared genes are expected by chance; see [CASE_STUDIES.md](CASE_STUDIES.md) for that calculation.
 
 11. Click the **Quadrant plot** tab to see gene-level Δβ against log2 fold-change.
 
-![Cross-Omics result](figures/cs_2.png)
-
-*Step 10 result with the Quadrant plot tab open, version of 8 October 2026. The single coloured point is FKBP5.*
-
 12. Repeat steps 4 to 10 with **Transcriptomics DGE run** set to **RA vs HC (group)** (the unadjusted run).
 
-**Expected result.** 1,051 significant DEGs and 0 integrated genes with either aggregation (version of 8 October 2026: **12** with mean aggregation, **6** with the smallest-FDR CpG).
+**Expected result.** 1,051 significant DEGs, 0 significant DMGs and 0 integrated genes with either aggregation.
 
 13. Open the **Export** tab and press **Results (CSV)** to save the gene table.
-
-The application does not compute how many shared genes are expected by chance. See [CASE_STUDIES.md](CASE_STUDIES.md) for that calculation.
 
 ## 8. Tutorial 4: Multi-Omics (GSE117931)
 
@@ -377,20 +376,22 @@ The application does not compute how many shared genes are expected by chance. S
 
 **Expected result.**
 
-| Item | Value |
-|---|---|
-| Components chosen | 1 (keepX 20 and 20) |
-| Balanced error rate (cross-validated) | 0.204 |
-| Overall error rate | 0.200 |
-| AUROC table, NC vs SSc (5 folds x 5 repeats, n = 31) | 0.888, 95% CI 0.76 to 1.00 |
-| ROC plot label (single 5-fold pass) | AUC = 0.842 |
-| Sealed hold-out, 6 samples | AUROC 0.778, 95% CI 0.29-1.00, balanced error rate 0.167 |
+| Item | On www.arthomix.com (7 December 2026) | Repository script on macOS |
+|---|---|---|
+| Components chosen | 1 (keepX 20 and 20) | 1 (keepX 20 and 20) |
+| Balanced error rate (cross-validated) | 0.171 | 0.204 |
+| Overall error rate | 0.168 | 0.200 |
+| AUROC table, NC vs SSc (5 folds x 5 repeats, n = 31) | 0.917, 95% CI 0.81 to 1.00 | 0.887, 95% CI 0.76 to 1.00 |
+| ROC plot label (single 5-fold pass) | AUC = 0.912 | AUC = 0.842 |
+| Sealed hold-out, 6 samples (NC 3, SSc 3) | AUROC 0.667, 95% CI 0.13-1.00, balanced error rate 0.333 | AUROC 0.778, 95% CI 0.29-1.00, balanced error rate 0.167 |
 
-The hold-out box states: "The confidence interval includes 0.5 - performance is not distinguishable from chance on these samples."
+In both cases the hold-out box states: "The confidence interval includes 0.5 - performance is not distinguishable from chance on these samples."
+
+**Why the two columns differ (known defect).** The variance-ranked cap of 5,000 features per block is applied after **Apply normalization, filtering, and scaling** has scaled every feature to unit variance. All features then have the same variance, so which 5,000 are kept is decided by rounding differences of about 10^-15, and these differ between computers. The selected features, and with them the estimates, therefore depend on the computer that runs the analysis (the web server runs Linux; the script values come from macOS). Expect the values of the left column on the website and the values of the right column from a local run on macOS; the conclusion is the same.
 
 ![Performance tab](figures/cs_3.png)
 
-*Cross-validated ROC and the sealed hold-out box on the Performance tab, version of 8 October 2026 (out-of-fold AUROC 0.908, single-pass AUC 0.942, hold-out AUROC 0.667). The values differ from the table above because that version used another random-number generator, which sealed a different six samples; the verdict is the same.*
+*Performance tab of Biomarker Discovery on www.arthomix.com (7 December 2026, release v1.0.1-thesis): cross-validated error rates and AUROC table (0.917, 95% CI 0.81-1.00), cross-validated ROC (AUC = 0.912) and the sealed hold-out box (AUROC 0.667, 95% CI 0.13-1.00, balanced error rate 0.333, "not distinguishable from chance").*
 
 17. Click the **Signature** tab. It lists 20 transcriptomic and 20 methylomic features. Press **Download signature (CSV)** to save them.
 
@@ -411,6 +412,8 @@ The hold-out box states: "The confidence interval includes 0.5 - performance is 
 ## 9. Reproducing the tutorials with scripts
 
 The same four analyses can be run without a browser. The scripts call the application's own functions. Run them from the app root after the packages have been restored.
+
+The release reported in the thesis is tagged `v1.0.1-thesis` (commit `7a5600f`); run `git checkout v1.0.1-thesis` after cloning. The earlier tag `v1.0.0-thesis` has the same analysis code but an older version of the case-study 4 script.
 
 ```bash
 Rscript reproduce/case_studies/cs1_transcriptomics.R
