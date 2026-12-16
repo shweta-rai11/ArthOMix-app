@@ -1,0 +1,11 @@
+suppressMessages(library(SNFtool))
+f <- readRDS("/Users/swetarai/ArthOMix/ArthOMix/data/preloaded/multiomics/fits/diablo_drugsex_FEMALE_Adalimumab_fit.rds")
+app <- read.csv("raw_outputs/T141_mo_snf_cluster_assignments.csv")
+set.seed(1)
+W <- lapply(f$X, function(m) affinityMatrix(dist2(standardNormalization(m), standardNormalization(m))^(1/2), K=10, sigma=0.5))
+Wf <- SNF(W, K=10, t=20); cl <- spectralClustering(Wf, 2)
+names(cl) <- rownames(f$X[[1]])
+print(head(app)); m <- match(app$sample, names(cl))
+cat("matched ids:", sum(!is.na(m)), "\n")
+print(table(app=app$cluster, offline=cl[m])); print(table(offline=cl, outcome=f$Y)); print(fisher.test(table(cl, f$Y))$p.value)
+# null: random 50+100 features cannot be drawn (full matrix not in repo fit); permute labels instead -> clusters unchanged, so association is carried by the feature pre-selection

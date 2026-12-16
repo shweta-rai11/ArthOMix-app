@@ -1,0 +1,15 @@
+suppressMessages(library(mixOmics))
+f <- readRDS("/Users/swetarai/ArthOMix/ArthOMix/data/preloaded/multiomics/fits/diablo_drugsex_FEMALE_Adalimumab_fit.rds")
+X <- f$X; Y <- f$Y
+design <- matrix(0.1, 2, 2, dimnames=list(names(X), names(X))); diag(design) <- 0
+t0 <- Sys.time()
+set.seed(1)
+full <- block.plsda(X, Y, ncomp=3, design=design)
+pf <- perf(full, validation="Mfold", folds=5, nrepeat=10, progressBar=FALSE)
+print(pf$choice.ncomp$WeightedVote)
+fit <- block.splsda(X, Y, ncomp=1, keepX=list(expression=20, methylation=20), design=design)
+set.seed(1)
+p2 <- perf(fit, validation="Mfold", folds=5, nrepeat=10, progressBar=FALSE)
+print(p2$WeightedVote.error.rate)
+cat("elapsed sec:", round(as.numeric(difftime(Sys.time(), t0, units="secs")),1), "\n")
+cat("mixOmics", as.character(packageVersion("mixOmics")), "\n")
