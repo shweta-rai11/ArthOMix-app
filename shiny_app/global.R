@@ -919,6 +919,70 @@ compute_sample_qc <- function(expr, mad_k = 3, top_n_cor = 2000) {
   )
 }
 
+## ---------------------------------------------------------------------------
+## THE NORMALISATION IMPLEMENTATION - audited 2026-08-12 (see Data
+## Exploration & Normalisation tab in mod_preprocessing.R for the user-
+## facing side of this audit). Summary, so this stays easy to find later:
+##
+##   Where raw data is loaded:    mod_dataset.R (Dataset tab: preloaded /
+##                                 GEO fetch / upload) and mod_preprocessing.R
+##                                 ("Preprocessing" tab, per-source). Either
+##                                 way, the result is a genes(or probes) x
+##                                 samples numeric matrix (`expr`) kept
+##                                 strictly separate from the sample-level
+##                                 metadata data.frame (`meta`) - phenotype/
+##                                 clinical columns are never columns of
+##                                 `expr`, so they can't accidentally be
+##                                 normalised as if they were expression
+##                                 values.
+##   Where preprocessing starts:  mod_preprocessing.R's per-source filters
+##                                 (missing-value tolerance, expression
+##                                 pattern exclusion, log2 decision) run
+##                                 BEFORE datasets are merged; a second,
+##                                 merged-matrix filter (expression/variance
+##                                 percentile) runs in the "Batch correction"
+##                                 tab, immediately before normalisation.
+##                                 Order is explicit and enforced by data
+##                                 flow, not just convention: Filter -> (log2
+##                                 Transform, applied per-source pre-merge) ->
+##                                 Normalise -> Batch-correct.
+##   Normalisation function:      this file, below - needs_quantile_norm()
+##                                 decides IF; the actual transform is either
+##                                 `limma::normalizeBetweenArrays(..., method
+##                                 = "quantile")` (microarray/log-scale data)
+##                                 or `edgeR::calcNormFactors(..., method =
+##                                 "TMM")` + `edgeR::cpm(..., log = TRUE)`
+##                                 (raw RNA-seq counts) - see the `norm_method`
+##                                 branch in mod_preprocessing.R's `result`
+##                                 reactive (Batch correction tab).
+##   Data it receives/returns:    a numeric expression matrix in, the same
+##                                 shape out (never touches `meta`).
+##   Correctness verdict:         both methods are appropriate for their
+##                                 respective data type and were NOT
+##                                 rewritten - quantile normalisation for
+##                                 microarray/already-log-scale data, TMM for
+##                                 raw counts, in the right order relative to
+##                                 filtering. The auto-detect heuristic
+##                                 (needs_quantile_norm(), below) already
+##                                 guards against silently re-normalising
+##                                 data that looks already normalised.
+##   Gap found and addressed:     none of this was surfaced to the user
+##                                 BEFORE they picked a method - no raw-data
+##                                 preview, no visual "does this look already
+##                                 normalised" check, no missing/zero/
+##                                 infinite/duplicate-feature audit, and no
+##                                 record of exactly what was applied for
+##                                 reproducibility. That gap is what the new
+##                                 Data Exploration & Normalisation tab (and
+##                                 the small helpers just below) fills - it
+##                                 calls this same summarize_norm_diagnostics()/
+##                                 needs_quantile_norm() and the same
+##                                 limma::normalizeBetweenArrays()/edgeR TMM
+##                                 calls Batch Correction already uses, rather
+##                                 than reimplementing normalisation a second
+##                                 time.
+## ---------------------------------------------------------------------------
+
 ## Per-sample scale diagnostics, before/after normalisation. Same metrics
 ## and same "needs quantile normalisation" decision rule the thesis
 ## pipeline uses in scripts/00_shared/03_normalize_batch.R: normalise if
@@ -938,6 +1002,196 @@ summarize_norm_diagnostics <- function(m) {
 
 needs_quantile_norm <- function(diag) {
   diag$max_value > 100 || diag$median_sd > 0.5 || diag$iqr_sd > 0.5
+}
+
+## ---------------------------------------------------------------------------
+## Data Exploration & Normalisation tab helpers (mod_preprocessing.R) - raw-
+## data audit and data-type detection only. None of these apply a
+## normalisation themselves beyond what's delegated straight to the same
+## limma/edgeR calls Batch Correction already uses (see apply_chosen_norm()
+## below) - this section exists to decide WHETHER and WHICH, and to surface
+## raw-data quality issues, not to reimplement normalisation math.
+## ---------------------------------------------------------------------------
+
+## Raw-data health counts a scientist would want before deciding anything:
+## missingness, zeros (routine and expected in RNA-seq counts, worth a
+## second look in microarray/log data), non-finite values (never expected -
+## a sign of a broken upload, e.g. a ratio/fold-change column mistaken for
+## an expression matrix) and duplicated feature IDs (silently ambiguous for
+## any downstream row-name-keyed merge/lookup). None of this was checked
+## anywhere in the app before this tab.
+expr_raw_health <- function(expr) {
+  m <- as.matrix(expr)
+  vals <- as.numeric(m)
+  list(
+    n_features = nrow(m), n_samples = ncol(m),
+    n_missing = sum(is.na(vals)),
+    n_zero = sum(vals == 0, na.rm = TRUE),
+    n_infinite = sum(is.infinite(vals)),
+    n_duplicated_features = sum(duplicated(rownames(m)))
+  )
+}
+
+## Best-effort guess at what kind of expression data this is, from the
+## values alone (no filename/platform metadata to go on) - drives which
+## normalisation methods the Data Exploration & Normalisation tab offers.
+## Mirrors the distinction Batch Correction's own TMM-vs-quantile radio
+## already draws by hand, as a reusable, named function:
+##   "counts"              - non-negative, (near-)integer-valued, large
+##                            range - raw RNA-seq counts. TMM + log2-CPM is
+##                            appropriate; quantile-normalising counts
+##                            directly is not (it assumes a roughly
+##                            continuous, already-comparable distribution
+##                            shape, which raw count data doesn't have).
+##   "already_normalised"  - negative values present (only possible after a
+##                            log/z-score-like transform), or per-sample
+##                            medians/IQRs already agree
+##                            (needs_quantile_norm() is FALSE) - most likely
+##                            already log-transformed and/or normalised
+##                            upstream, e.g. a public series' already-
+##                            processed matrix.
+##   "expression"           - anything else: linear- or log-scale
+##                            expression that hasn't been shown to already
+##                            agree across samples - the normal case
+##                            quantile normalisation targets.
+detect_expr_data_type <- function(expr) {
+  m <- as.matrix(expr)
+  finite_vals <- m[is.finite(m)]
+  if (length(finite_vals) == 0) return("expression")
+  has_negative <- any(finite_vals < 0)
+  ## Threshold is 0.6, not ~1: real "raw counts" files are routinely
+  ## expected-count estimates from an EM-based quantifier (RSEM, Salmon,
+  ## kallisto), not literal integer read tallies - GSE89408's own bundled
+  ## counts file (scripts/00_shared/eda.R's source) is ~89% near-integer,
+  ## not 100%. Verified against a genuinely continuous synthetic matrix
+  ## (~0% near-integer) to confirm 0.6 keeps real microarray/log-scale data
+  ## out of this bucket while still catching expected-count RNA-seq data.
+  looks_like_counts <- !has_negative &&
+    mean(abs(finite_vals - round(finite_vals)) < 1e-6) > 0.6 &&
+    max(finite_vals) > 100
+  if (looks_like_counts) return("counts")
+  diag <- summarize_norm_diagnostics(m)
+  if (has_negative || !needs_quantile_norm(diag)) return("already_normalised")
+  "expression"
+}
+
+## Filter -> Transform, in that explicit order, kept as one small function
+## so the Data Exploration & Normalisation tab can't accidentally apply them
+## the other way round. Filtering first means a normalisation method that
+## estimates parameters from the data (quantile ranks, TMM size factors)
+## never sees near-empty features that would only distort those estimates;
+## log2 is applied last, evaluating the filter thresholds on the scale a
+## user actually set them on (e.g. "raw count >= 10"), not on already-
+## logged values. Missing values remaining after the row-level filter are
+## median-imputed, the same simple technique mod_pp_source_server() (the
+## per-dataset Preprocessing step) already uses - not a new one invented
+## here.
+filter_and_transform_expr <- function(expr, min_expr = 0, min_sample_frac = 0,
+                                        max_na_pct = 100, log2_transform = FALSE) {
+  m <- as.matrix(expr)
+  ## Infinite values are never a valid expression measurement; treat them as
+  ## missing so they fall through the same missing-value handling below
+  ## instead of silently winning every ">= min_expr" comparison, or
+  ## corrupting max()/quantile()-based diagnostics downstream. Nothing
+  ## upstream of this tab currently guards against this (see
+  ## expr_raw_health()'s n_infinite count, surfaced as its own warning) -
+  ## this is the one place that actually neutralises it before it reaches
+  ## filtering, transformation or normalisation.
+  m[is.infinite(m)] <- NA
+  keep_na <- (rowMeans(is.na(m)) * 100) <= max_na_pct
+  above <- m >= min_expr
+  above[is.na(above)] <- FALSE
+  keep_expr <- (rowMeans(above) * 100) >= min_sample_frac
+  m <- m[keep_na & keep_expr, , drop = FALSE]
+  if (anyNA(m)) {
+    row_med <- apply(m, 1, stats::median, na.rm = TRUE)
+    na_idx <- which(is.na(m), arr.ind = TRUE)
+    m[na_idx] <- row_med[na_idx[, 1]]
+  }
+  if (isTRUE(log2_transform)) {
+    m[m <= 0] <- NA
+    m <- log2(m)
+    m <- m[stats::complete.cases(m), , drop = FALSE]
+  }
+  m
+}
+
+## Normalise (or deliberately don't) - the SAME limma::normalizeBetweenArrays
+## / edgeR TMM calls Batch Correction's `result` reactive already uses, not
+## a reimplementation. method: "none" (used as filtered/transformed, no
+## further scaling - what "Do not normalise" in the tab maps to), "quantile"
+## (microarray/log-scale expression) or "tmm" (raw RNA-seq counts).
+apply_chosen_norm <- function(expr, method = c("none", "quantile", "tmm")) {
+  method <- match.arg(method)
+  m <- as.matrix(expr)
+  if (identical(method, "none")) {
+    return(list(expr = m, label = "None - used as filtered/transformed, no normalisation applied"))
+  }
+  if (identical(method, "tmm")) {
+    validate(need(all(m >= 0, na.rm = TRUE),
+                  "TMM normalisation expects raw, non-negative counts, but this data has negative values."))
+    counts <- round(m)
+    storage.mode(counts) <- "integer"
+    dge <- edgeR::calcNormFactors(edgeR::DGEList(counts = counts), method = "TMM")
+    return(list(expr = edgeR::cpm(dge, log = TRUE, prior.count = 1),
+                label = "TMM (edgeR::calcNormFactors) plus log2-CPM"))
+  }
+  mtx <- limma::normalizeBetweenArrays(m, method = "quantile")
+  rownames(mtx) <- rownames(m); colnames(mtx) <- colnames(m)
+  list(expr = mtx, label = "Quantile normalisation (limma::normalizeBetweenArrays)")
+}
+
+## Plain-language read of a before/after normalisation comparison - QC
+## evidence, not proof (a histogram looking better is not the same as
+## "correct"). Five fixed messages, matching what's actually measurable
+## from summarize_norm_diagnostics()/needs_quantile_norm() rather than
+## claiming more than the data shows.
+normalisation_assessment <- function(diag_before, diag_after, method) {
+  if (identical(method, "none")) return("No substantial transformation was applied.")
+  if (is.null(diag_after) || inherits(diag_after, "error")) {
+    return("Normalisation could not be performed because of invalid input values.")
+  }
+  before_ok <- !needs_quantile_norm(diag_before)
+  after_ok  <- !needs_quantile_norm(diag_after)
+  if (before_ok) {
+    "Data appear already normalised - this step had little additional effect."
+  } else if (after_ok) {
+    "Distributions are more comparable across samples."
+  } else {
+    "Large differences between sample distributions remain."
+  }
+}
+
+## Headline data-processing status for the Data Exploration & Normalisation
+## tab's status panel - a coarser, user-facing classification built ONLY on
+## top of detect_expr_data_type()/needs_quantile_norm() (never re-derives
+## its own detection rule, so this can't disagree with the value shown
+## elsewhere in that tab). Exactly three states, matched to what's actually
+## knowable from the matrix alone: "normalized" (already normalised-
+## looking - detect_expr_data_type()'s "already_normalised" bucket),
+## "not_normalized" (raw counts or expression that hasn't been shown to
+## already agree across samples), or "unknown" (fewer than 2 samples, or no
+## finite values at all - nothing to compare distributions across, so the
+## question doesn't apply and guessing would be dishonest).
+explore_data_status <- function(expr, dt) {
+  m <- as.matrix(expr)
+  finite_n <- sum(is.finite(m))
+  if (ncol(m) < 2 || finite_n == 0) {
+    return(list(
+      state = "unknown", label = "Unknown",
+      detail = "Fewer than two samples (or no finite expression values) are available, so between-sample normalization cannot be assessed."
+    ))
+  }
+  if (identical(dt, "already_normalised")) {
+    return(list(
+      state = "normalized", label = "Already normalized",
+      detail = "The active expression matrix has already undergone transformation/normalization. Additional normalization is not required unless explicitly selected below."
+    ))
+  }
+  list(
+    state = "not_normalized", label = "Not normalized",
+    detail = "The active expression matrix has not been normalized. A normalization method can be selected below before downstream analysis."
+  )
 }
 
 ## PCA on a genes-in-rows expression matrix, dropping zero-variance genes

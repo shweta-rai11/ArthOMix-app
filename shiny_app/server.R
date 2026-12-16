@@ -41,13 +41,10 @@ function(input, output, session) {
   })
 
   ## ---- Home page -> jump into the app -------------------------------------
-  observeEvent(input$home_open_transcriptomics, {
-    updateTabsetPanel(session, "sidebar_tabs", selected = "transcriptomics")
-  }, ignoreInit = TRUE)
-  observeEvent(input$home_cta_open_transcriptomics, {
-    updateTabsetPanel(session, "sidebar_tabs", selected = "transcriptomics")
-  }, ignoreInit = TRUE)
   observeEvent(input$home_browse_modules, {
+    updateTabsetPanel(session, "sidebar_tabs", selected = "modules")
+  }, ignoreInit = TRUE)
+  observeEvent(input$home_cta_browse_modules, {
     updateTabsetPanel(session, "sidebar_tabs", selected = "modules")
   }, ignoreInit = TRUE)
   ## Home page's own "Omics modules" grid (homeUI() in ui.R, moduleCardUI()
